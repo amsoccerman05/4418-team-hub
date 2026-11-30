@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Upcoming meetings, competition dates, and ways to help Team 4418 IMPULSE.">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Family schedule | Team 4418 IMPULSE</title>
+  <link rel="icon" href="../branding/4418-suite-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./families.css">
+  <script type="module" src="./families.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to schedule</a>
+  <header class="top"><div class="wrap bar">
+    <a class="brand" href="https://www.frc4418.org/"><img src="../branding/4418-impulse-emblem.png" alt="" width="46" height="46"><span>TEAM 4418 <strong>IMPULSE</strong></span></a>
+    <a href="/">Team Hub sign-in</a>
+  </div></header>
+  <main id="main" class="wrap">
+    <div class="intro">
+      <p class="eyebrow">FOR FAMILIES</p>
+      <h1>Family schedule</h1>
+      <p>Meetings, competition dates, and where we could use a hand.</p>
+    </div>
+    <section class="two" aria-label="Coming up">
+      <article class="card spotlight" id="next-meeting">
+        <h2>Next meeting</h2><p>See the regular schedule below or <a href="./4418-family-schedule.ics" download>download the calendar</a>.</p>
+      </article>
+      <article class="card spotlight" id="next-milestone">
+        <h2>Next big date</h2><p>See FIRST’s <a href="https://frc-events.firstinspires.org/2027/team/4418">Team 4418 event listing</a>.</p>
+      </article>
+    </section>
+    <section class="card subscribe" aria-labelledby="calendar-title">
+      <div><h2 id="calendar-title">Add to your calendar</h2><p>Subscribe for updates, or download a one-time copy.</p></div>
+      <div class="buttons">
+        <a class="button primary" href="webcal://team.frc4418.org/families/4418-family-schedule.ics">Subscribe in Apple Calendar</a>
+        <a class="button" href="./4418-family-schedule.ics" download>Download .ics</a>
+      </div>
+      <details>
+        <summary>Google Calendar or another calendar app</summary>
+        <p>In Google Calendar on a computer, go to Other calendars → From URL and paste this link. In another app, look for Subscribe or Add from URL. Subscribed changes can take time to appear.</p>
+        <label for="feed-url">Calendar URL</label>
+        <div class="feed"><input id="feed-url" type="url" readonly value="https://team.frc4418.org/families/4418-family-schedule.ics"><button id="copy-feed" type="button" hidden>Copy link</button></div>
+        <p id="copy-status" role="status"></p>
+      </details>
+    </section>
+    <section class="two" aria-label="Schedule and ways to help">
+      <article class="card">
+        <h2>Regular meetings</h2>
+        <dl><dt>Offseason</dt><dd>Tuesdays, 6–9 p.m.</dd><dt>Competition season</dt><dd>Mon, Tue, Thu, Fri: 5:30–9 p.m.<br>Sat: 9 a.m.–4 p.m.</dd><dt>Pick-up and drop-off</dt><dd>STEM School Highlands Ranch, lab entrance.</dd></dl>
+        <p class="muted">All meeting times are Mountain. Check the posted dates for changes and holiday breaks.</p>
+      </article>
+      <article class="card">
+        <h2>Where we need volunteers</h2>
+        <ul><li>Meetings: be another adult in the room.</li><li>Meal help: see the options below.</li></ul>
+        <p>Tell Josh or Aiden what you can cover, or use the <a href="https://www.frc4418.org/">team contact page</a>.</p>
+      </article>
+    </section>
+    <section class="card" aria-labelledby="meals-title">
+      <h2 id="meals-title">Help with meals</h2>
+      <p>Pick what you can help with and email the team. We’ll confirm the date and what to bring.</p>
+      <ul class="meal-list">
+        <li><a href="mailto:first4418@gmail.com?subject=4418%20volunteer%3A%20Saturday%20lunch">Saturday lunches during competition season</a></li>
+        <li><a href="mailto:first4418@gmail.com?subject=4418%20volunteer%3A%20Heartland%20meals">Heartland lunches or dinners</a></li>
+        <li><a href="mailto:first4418@gmail.com?subject=4418%20volunteer%3A%20Denver%20lunch">Denver lunches</a></li>
+      </ul>
+    </section>
+    <section class="card" aria-labelledby="dates-title">
+      <h2 id="dates-title">All upcoming dates</h2>
+      <p id="no-dates">Check FIRST’s <a href="https://frc-events.firstinspires.org/2027/team/4418">Team 4418 listing</a> for regional dates.</p>
+      <ul class="date-list" id="upcoming"></ul>
+    </section>
+    <section class="card quick" aria-labelledby="links-title">
+      <h2 id="links-title">Quick links</h2>
+      <ul><li><a href="https://www.stemk12.org/student-life/enrichment/enrichment-registrations">STEM registration</a></li><li><a href="https://www.firstinspires.org/programs/youth-registration">FIRST youth registration</a></li><li><a href="https://www.stemk12.org/parents/">School volunteer info</a></li><li><a href="https://www.stemk12.org/about/compliance">STEM language assistance</a></li></ul>
+    </section>
+    <footer><span>Team 4418 IMPULSE</span><span id="updated"></span></footer>
+  </main>
+</body>
+</html>

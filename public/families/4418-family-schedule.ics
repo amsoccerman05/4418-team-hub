@@ -1,0 +1,62 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//FRC 4418 IMPULSE//Family Schedule//EN
+CALSCALE:GREGORIAN
+X-WR-CALNAME:4418 Family Schedule
+X-WR-TIMEZONE:America/Denver
+BEGIN:VEVENT
+UID:lab-2026-12-01@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART:20261202T010000Z
+DTEND:20261202T040000Z
+SUMMARY:Team meeting
+LOCATION:STEM School Highlands Ranch · lab entrance
+END:VEVENT
+BEGIN:VEVENT
+UID:lab-2026-12-08@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART:20261209T010000Z
+DTEND:20261209T040000Z
+SUMMARY:Team meeting
+LOCATION:STEM School Highlands Ranch · lab entrance
+END:VEVENT
+BEGIN:VEVENT
+UID:lab-2026-12-15@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART:20261216T010000Z
+DTEND:20261216T040000Z
+SUMMARY:Team meeting
+LOCATION:STEM School Highlands Ranch · lab entrance
+END:VEVENT
+BEGIN:VEVENT
+UID:kickoff-2027@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART:20270109T170000Z
+SUMMARY:FIRST season kickoff
+DESCRIPTION:This is the broadcast time. Team arrival and location will be s
+ hared separately.
+URL:https://www.firstinspires.org/programs/frc/game-and-season
+END:VEVENT
+BEGIN:VEVENT
+UID:heartland-2027@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART;VALUE=DATE:20270317
+DTEND;VALUE=DATE:20270321
+SUMMARY:Heartland Regional
+LOCATION:Mill Valley High School · Shawnee\, KS
+DESCRIPTION:Dates listed by FIRST. Team arrival and travel details will fol
+ low.
+URL:https://frc-events.firstinspires.org/2027/ksla
+END:VEVENT
+BEGIN:VEVENT
+UID:denver-2027@frc4418.org
+DTSTAMP:20261130T000000Z
+DTSTART;VALUE=DATE:20270407
+DTEND;VALUE=DATE:20270411
+SUMMARY:Denver Regional
+LOCATION:Ritchie Center · University of Denver
+DESCRIPTION:Dates listed by FIRST. Team arrival and meal logistics will fol
+ low.
+URL:https://frc-events.firstinspires.org/2027/code
+END:VEVENT
+END:VCALENDAR
