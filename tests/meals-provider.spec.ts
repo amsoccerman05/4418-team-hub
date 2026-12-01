@@ -139,3 +139,21 @@ test('provider explicitly uncapped plan windows remain null, never invented coun
     const result = await new ResendMealMailer({ ...settings, fetcher: async () => Response.json(value) }).readUsage();
     expect(result.dailyLimit).toBeNull(); expect(result.dailyUsed).toBe(80);
 });
+
+test('all templates use a fixed team logo, legible text without the image, and no contact data in the image request', () => {
+    const receipt = { to: mail.to, name:'Volunteer', meal:'Test lunch <unsafe>', when:'Saturday at noon', contribution:'Two sandwich servings' };
+    const verifyMail = renderMealVerification(mail,settings.from);
+    const volunteerMail = renderMealConfirmation({ ...receipt, audience:'volunteer', url:'https://meals.example.invalid/meals.html' },settings.from);
+    const mentorMail = renderMealConfirmation({ ...receipt, audience:'mentor', url:'https://meals.example.invalid/#meals' },settings.from);
+    for (const message of [verifyMail,volunteerMail,mentorMail]) {
+        expect(message.html).toContain('FRC TEAM 4418');
+        expect(message.html.match(/<img[^>]+src="([^"]+)"/g)).toHaveLength(1);
+        expect(message.html).toContain('src="https://team.frc4418.org/branding/4418-impulse-emblem.png"');
+        expect(message.html).toContain('referrerpolicy="no-referrer"');
+        expect(message.html).not.toContain(mail.to);
+        expect(message.html).not.toContain('Test lunch <unsafe>');
+    }
+    expect(verifyMail.html).toContain(mail.verificationUrl);
+    expect(volunteerMail.html).toContain('Test lunch &lt;unsafe&gt;');
+    expect(mentorMail.html).not.toContain(mail.manageToken);
+});
