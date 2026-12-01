@@ -1,0 +1,7 @@
+.families-copy-editor { max-width: 46rem; margin: 0 auto; padding: clamp(12px, 3vw, 28px); }
+.families-copy-editor fieldset,.families-copy-preview { border: 1px solid #a1aeb9; border-radius: 8px; padding: 1rem; margin: 1rem 0; min-width: 0; }
+.families-copy-editor label { display: grid; gap: 4px; margin: 0 0 0.9rem; font-weight: 600; }
+.families-copy-editor input,.families-copy-editor textarea { width: 100%; box-sizing: border-box; border: 1px solid #8c9aa8; border-radius: 4px; padding: 8px; font: inherit; color: inherit; background: transparent; }
+.families-copy-editor button { padding: .55rem .85rem; margin: .2rem .5rem .2rem 0; }
+.families-copy-preview dt { font-weight: 600; }
+.families-copy-preview dd { margin: 0 0 .75rem; white-space: pre-line; overflow-wrap: anywhere; }
