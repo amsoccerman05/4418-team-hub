@@ -13,23 +13,26 @@ student information or individual dietary needs in public guidance.
 
 ## Not ready to activate
 
-- The existing claim email verifies the volunteer address and holds the private
-  edit/cancel link. It does not send a post-verification receipt, and does not
-  notify lead mentors. Both still need durable delivery and tests before release.
-- Notify active Mentor accounts holding the current lead coach positions only.
-  Determine their addresses from verified account data, not request fields or
-  hardcoded personal addresses. Recheck eligibility at send time. The mentor
-  message should link to the signed-in meal view and omit private volunteer
-  management links. Claim confirmation, duplicate handling and email delivery
-  should be tracked separately.
+- The first email still verifies the volunteer and carries their private
+  edit/cancel link. A successful verification now queues separate receipts for
+  the volunteer and up to two active lead mentors in the same transaction as
+  signup confirmation. Mentor notices link to the signed-in meal view and
+  never contain the volunteer's private link or email address in the body.
+  The worker rechecks lead positions and verified addresses before sending.
+  If more than two distinct verified leads are assigned, mentor notices are
+  suppressed until the roster is corrected; the volunteer receipt still queues.
+- Explicitly enable `MEALS_CONFIRMATIONS_ENABLED` only with the authenticated
+  worker schedule operating. Budget up to four messages per verified claim
+  (link, receipt, two lead alerts), plus reserved headroom for other senders.
+  Confirmed signups remain confirmed if receipt delivery later fails.
 - Follow the gated deployment in [MEALS-RUNTIME.md](MEALS-RUNTIME.md).
   Review and approve the additive schema and backup, Resend credential scope
   and capacity, recovery worker/key schedule, and production delivery test.
   No migration, secret changes or live mail were performed in this branch.
-- Update the privacy notice before opening signups: adults' names, email
-  addresses, contribution history and delivery data are not public, are
-  accessible only to authorized mentors where needed, and must have an
-  approved retention plan.
+- Review the updated privacy notice before enabling the public link. Agree an
+  owner and deletion/anonymization process for adult contacts and history; this
+  draft does not automatically purge those records. Queued encrypted payloads
+  are cleared at terminal delivery or expiry. No student or dietary data.
 - Only after a controlled round trip and signed-out checks should the
   Families page point to the live signup. Keep the current volunteer links
   operational until then.

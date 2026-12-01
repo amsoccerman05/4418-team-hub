@@ -175,6 +175,8 @@ export async function createMealRuntime(dependencies: MealRuntimeDependencies): 
         if (envelopeKey !== undefined && !validEnvelopeKey(envelopeKey, local)) return reject();
         phase = 'dispatch';
         const dispatchEnabled = env.get('MEALS_DISPATCH_ENABLED') === 'true';
+        const enableConfirmations = env.get('MEALS_CONFIRMATIONS_ENABLED') === 'true';
+        if (enableConfirmations && (!dispatchEnabled || mailer.mode === 'disabled')) return reject();
         const workerSecret = dispatchEnabled ? required(env, 'MEALS_WORKER_SECRET') : '';
         if (dispatchEnabled && (mailer.mode === 'disabled' || !/^[A-Za-z0-9._~-]{32,512}$/.test(workerSecret))) return reject();
         phase = 'pool';
@@ -183,7 +185,7 @@ export async function createMealRuntime(dependencies: MealRuntimeDependencies): 
             ssl: local ? false : { rejectUnauthorized: true, ...(env.get('MEALS_DATABASE_CA') ? { ca: env.get('MEALS_DATABASE_CA') } : {}) },
         });
         phase = 'gateway';
-        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
+        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, enableConfirmations, deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
         phase = 'ready'; diagnostic('enabled');
         return { state: 'enabled', async handle(request) {
             const url = new URL(request.url);

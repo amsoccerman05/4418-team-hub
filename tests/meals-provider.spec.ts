@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { ResendMealMailer } from '../supabase/functions/team-meals/provider.ts';
-import { escapeMealHtml, renderMealVerification, validPreparedMealEmail } from '../supabase/functions/team-meals/email.ts';
+import { escapeMealHtml, renderMealConfirmation, renderMealVerification, validPreparedMealEmail } from '../supabase/functions/team-meals/email.ts';
 import type { VerificationMail } from '../supabase/functions/team-meals/mail.ts';
 const verify = `m1_${'a'.repeat(64)}`, manage = `m1_${'b'.repeat(64)}`;
 const mail: VerificationMail = { to: 'adult@example.invalid', claimId: '00000000-0000-0000-0000-000000000001', verificationToken: verify,
@@ -27,6 +27,32 @@ test('Resend uses immutable exact bytes, fixed endpoint, stable key and accepted
     expect(parsed.to).toEqual([mail.to]); expect(parsed.from).toBe(settings.from);
     expect(parsed.text).toContain(mail.verificationUrl); expect(parsed.html).toContain(mail.manageUrl);
     expect(parsed.subject).not.toContain(mail.to); expect(parsed.text).toContain('only after you confirm');
+});
+
+test('confirmation receipts are individual and a lead alert has no private volunteer links', async () => {
+    let sends = 0;
+    const fetcher: typeof fetch = async (_url, init) => {
+        sends++;
+        const parsed = JSON.parse(String(init?.body));
+        expect(parsed.to).toEqual(['lead@example.invalid']);
+        expect(parsed.html).toContain('A &lt;name&gt;');
+        expect(parsed.html).not.toContain('A <name>');
+        expect(parsed.text).toContain('https://meals.example.invalid/#meals');
+        expect(parsed.text).not.toContain('adult@example.invalid');
+        expect(parsed.text).not.toContain('m1_');
+        return Response.json({ id: 'synthetic-confirmation-id' });
+    };
+    const provider = new ResendMealMailer({ ...settings, fetcher });
+    const data = { to: 'lead@example.invalid', audience: 'mentor' as const, name: 'A <name>', meal: 'Saturday lunch',
+        when: 'Saturday at noon', contribution: 'Sandwiches: 10 servings', url: 'https://meals.example.invalid/#meals' };
+    const payload = provider.prepareConfirmation(data);
+    expect(validPreparedMealEmail(payload)).toBe(true);
+    expect(await provider.sendPrepared(payload, 'meal-confirmation:synthetic')).toMatchObject({ status: 'sent' });
+    expect(sends).toBe(1);
+    expect(() => renderMealConfirmation({ ...data, url: mail.manageUrl }, settings.from)).toThrow(/Invalid meal email/);
+    const receipt = renderMealConfirmation({ ...data, audience: 'volunteer', to: mail.to, url: 'https://meals.example.invalid/meals.html' }, settings.from);
+    expect(receipt.text).toContain('original verification email');
+    expect(receipt.text).not.toContain('m1_');
 });
 
 test('missing or disabled configuration performs no provider calls', async () => {

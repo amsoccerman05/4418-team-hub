@@ -1,5 +1,5 @@
-import type { MealMailer, MailResult, ProviderUsage, VerificationMail } from './mail.ts';
-import { renderMealVerification, validMealSender, validPreparedMealEmail } from './email.ts';
+import type { ConfirmationMail, MealMailer, MailResult, ProviderUsage, VerificationMail } from './mail.ts';
+import { renderMealConfirmation, renderMealVerification, validMealSender, validPreparedMealEmail } from './email.ts';
 
 export type ResendMealMailerOptions = {
     enabled?: boolean;
@@ -71,6 +71,10 @@ export class ResendMealMailer implements MealMailer {
     prepare(mail: VerificationMail): string {
         if (this.mode !== 'resend') throw new Error('Meal email is disabled');
         return JSON.stringify(renderMealVerification(mail, this.from));
+    }
+    prepareConfirmation(mail: ConfirmationMail): string {
+        if (this.mode !== 'resend') throw new Error('Meal email is disabled');
+        return JSON.stringify(renderMealConfirmation(mail, this.from));
     }
     async send(mail: VerificationMail, idempotencyKey: string): Promise<MailResult> {
         if (this.mode !== 'resend') return failure('failed', 'mail_disabled');

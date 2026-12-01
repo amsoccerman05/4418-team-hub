@@ -42,6 +42,7 @@ included. All configuration is server-side, never in a Vite environment variable
 | `RESEND_API_KEY` | Existing approved Resend credential. The `/usage` guard requires the key's existing full-access capability. An insufficient-scope key causes fail-closed behavior; this implementation never expands it. |
 | `NOTIFICATIONS_FROM` | Existing approved verified sender identity, reused by the meal renderer. |
 | `MEALS_ENVELOPE_KEY` | Separately approved 32-byte base64 wrapping key. Required for live mail; the known synthetic test key and any all-identical-byte key are rejected in production. No production key is created by this work. |
+| `MEALS_CONFIRMATIONS_ENABLED` | Off by default. Queues a receipt after successful address verification and alerts current lead mentor positions. Requires live mail and authenticated dispatch in production. |
 | `MEALS_DISPATCH_ENABLED` | Separately enables authenticated recovery dispatch. No schedule is installed by the code. |
 | `MEALS_WORKER_SECRET` | Approved worker-only bearer secret with at least 32 characters. Never the user's session token. |
 | `MEALS_IP_MODE` | Defaults to conservative shared bucketing. `trusted-proxy` needs the reviewed configuration below. |

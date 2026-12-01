@@ -1,4 +1,4 @@
-import type { VerificationMail } from './mail.ts';
+import type { ConfirmationMail, VerificationMail } from './mail.ts';
 
 /** This exact JSON body is encrypted in the private outbox before provider I/O.
  * Never add timestamps, random values, headers, or configuration during retry. */
@@ -26,6 +26,23 @@ export function renderMealVerification(mail: VerificationMail, from: string): Me
     const text = `4418 IMPULSE\nConfirm your Saturday meal signup\n\nYour contribution counts only after you confirm it. Open the verification link before the temporary hold expires, within 15 minutes or before the meal begins, whichever comes first.\n\nConfirm signup: ${verify}\n\nAfter confirming, keep this private link to view, change, or cancel your own signup: ${manage}\n\nDo not forward these private links. If you did not request this signup, ignore this email; the unconfirmed hold expires automatically. Contact the meal coordinator if you need help.`;
     const html = `<!doctype html><html><body style="margin:0;background:#fbfbfb;font-family:Arial,sans-serif;color:#333333"><main style="max-width:560px;margin:24px auto;padding:24px;background:#ffffff;border:1px solid #d5d5d5;border-top:4px solid #006bb3;border-radius:12px"><p style="font-weight:bold;letter-spacing:1px">4418 IMPULSE</p><h1 style="font-size:23px">Confirm your Saturday meal signup</h1><p>Your contribution counts only after you confirm it. Open this link within 15 minutes or before the meal begins, whichever comes first.</p><p style="margin:28px 0"><a href="${escapeMealHtml(verify.toString())}" style="display:inline-block;background:#006bb3;color:#ffffff;text-decoration:none;padding:14px 20px;border-radius:6px;font-weight:bold">Confirm signup</a></p><p>After confirming, keep your <a href="${escapeMealHtml(manage.toString())}">private management link</a> to view, change, or cancel your signup.</p><p style="font-size:12px;color:#606060">Do not forward these private links. If you did not request this signup, ignore this email; the unconfirmed hold expires automatically. Contact the meal coordinator if you need help.</p></main></body></html>`;
     return { from, to: [mail.to], subject, html, text };
+}
+
+export function renderMealConfirmation(mail: ConfirmationMail, from: string): MealEmail {
+    if (!validMealSender(from) || !address.test(mail.to) || mail.to.length > 254) throw new Error('Invalid meal email');
+    const url = new URL(mail.url);
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search ||
+        (mail.audience === 'mentor' ? url.hash !== '#meals' || url.pathname !== '/' : Boolean(url.hash))) throw new Error('Invalid meal email');
+    const volunteer = mail.audience === 'volunteer';
+    const subject = volunteer ? 'Your Saturday lunch signup is confirmed | 4418 IMPULSE' : 'Saturday lunch signup confirmed | 4418 IMPULSE';
+    const lines = [volunteer ? 'Thanks for helping with Saturday lunch!' : `${mail.name} confirmed a Saturday lunch signup.`,
+        mail.meal, mail.when, mail.contribution,
+        volunteer ? 'To change or cancel, use the private link in your original verification email.' : 'Open Team Hub to view the signup. Mentor sign-in is required.'];
+    const html = '<!doctype html><html><body><h1>' + escapeMealHtml(subject) + '</h1>' +
+        lines.map(line => '<p>' + escapeMealHtml(line) + '</p>').join('') + '<p><a href="' + escapeMealHtml(url.toString()) + '">' +
+        (volunteer ? 'Saturday lunch page' : 'Open Team Hub') + '</a></p></body></html>';
+    return { from, to: [mail.to], subject, html, text: [subject, '', ...lines, '', url.toString()].join('\n') };
 }
 
 /** Validate a recovered envelope without reserializing its immutable bytes. */

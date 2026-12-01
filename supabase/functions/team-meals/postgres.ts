@@ -21,6 +21,8 @@ export type SqlHold = {
     email_status: ManagedClaim['email_status'] | 'retry';
     can_send: boolean;
 };
+export type ConfirmationTarget = { key: string; email: string };
+export type ConfirmationDelivery = PreparedDelivery & { target: string; addressHash: Uint8Array };
 export type PreparedDelivery = DeliveryIdentity & { envelope: string };
 export type DeliveryLease = PreparedDelivery & { lease_token: string; attempts: number };
 export type HoldHashes = { request: Uint8Array; verify: Uint8Array; manage: Uint8Array; ip: Uint8Array };
@@ -113,8 +115,22 @@ export class PostgresMealDatabase {
         return this.call('select meals_private.create_hold($1::uuid,$2::uuid,$3::boolean,$4::integer,$5::text,$6::text,$7::bytea,$8::bytea,$9::bytea,$10::bytea,$11::uuid,$12::uuid,$13::text,$14::jsonb) as result',
             [input.meal_id, input.slot_id, input.whole_meal, input.quantity, input.name, input.email, hashes.request, hashes.verify, hashes.manage, hashes.ip, delivery.claim_id, delivery.id, delivery.envelope, usage ? JSON.stringify(usage) : null]);
     }
-    verify(verifyHash: Uint8Array, accessHash: Uint8Array): Promise<PrivateClaim> {
-        return this.call('select meals_private.verify($1::bytea,$2::bytea) as result', [verifyHash, accessHash]);
+    verify(verifyHash: Uint8Array, accessHash: Uint8Array,
+        prepare?: (claim: PrivateClaim, targets: ConfirmationTarget[]) => Promise<ConfirmationDelivery[]>): Promise<PrivateClaim> {
+        return this.transaction(null, async connection => {
+            const verified = await connection.query<{ result: PrivateClaim }>('select meals_private.verify($1::bytea,$2::bytea) as result', [verifyHash, accessHash]);
+            const claim = verified.rows[0]?.result;
+            if (!claim) throw new Error('Unexpected meal SQL result');
+            if (prepare) {
+                const targets = await connection.query<{ result: ConfirmationTarget[] }>('select meals_private.confirmation_targets($1::uuid) as result', [claim.id]);
+                for (const notice of await prepare(claim, targets.rows[0].result)) {
+                    const queued = await connection.query<{ result: boolean }>('select meals_private.queue_confirmation($1::uuid,$2::uuid,$3::text,$4::bytea,$5::text) as result',
+                        [claim.id, notice.id, notice.target, notice.addressHash, notice.envelope]);
+                    if (!queued.rows[0]?.result) throw new Error('Could not queue the confirmation');
+                }
+            }
+            return claim;
+        });
     }
     /** Failed candidate lookup fully rolls back before trying the distinct purpose.
      * No automatic retry for conflicts, SQL errors, or uncertain commits. */

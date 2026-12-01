@@ -1,10 +1,10 @@
-import type { ClaimReceipt } from '../../../src/meals/types.ts';
+import type { ClaimReceipt, PrivateClaim } from '../../../src/meals/types.ts';
 import { claimInput, createMealTransport, digest, fail, fields, integer, linkError, randomToken, RECEIPT_MESSAGE, text, validateMeal } from './gateway.ts';
 import { DisabledMealMailer, mockProviderUsage } from './mail.ts';
 import { createMealEnvelope, SYNTHETIC_ENVELOPE_KEY } from './envelope.ts';
 import type { MailResult, MealMailer, ProviderUsage, VerificationMail } from './mail.ts';
 import { PostgresMealDatabase } from './postgres.ts';
-import type { MealSqlPool, SqlHold, VerifiedMealManager } from './postgres.ts';
+import type { ConfirmationDelivery, ConfirmationTarget, MealSqlPool, SqlHold, VerifiedMealManager } from './postgres.ts';
 
 export type PostgresMealGatewayOptions = {
     pool: MealSqlPool;
@@ -15,6 +15,8 @@ export type PostgresMealGatewayOptions = {
     envelopeKey?: string;
     /** Synthetic harness only: queue then exercise authenticated worker recovery. */
     deferDelivery?: boolean;
+    /** Requires the recovery worker in production. */
+    enableConfirmations?: boolean;
     /** Must verify the session at the server authority. This draft does not decode
      * a caller JWT or implement a real Auth network integration. SQL independently
      * requires a fresh active mentor profile for the returned subject. */
@@ -45,7 +47,7 @@ function receipt(hold: SqlHold): ClaimReceipt {
 /** Durable, injectable handler. Production index.ts stays inert. Defaults are
  * disabled mail, zero SQL mail budget, and no manager authorization. */
 export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
-    const database = new PostgresMealDatabase(options.pool), mailer = options.mailer ?? new DisabledMealMailer();
+    const database = new PostgresMealDatabase(options.pool), mailer: MealMailer = options.mailer ?? new DisabledMealMailer();
     const publicUrl = new URL(options.publicBaseUrl);
     if (!options.allowedOrigins.includes(publicUrl.origin) || publicUrl.username || publicUrl.password || publicUrl.search)
         throw new Error('Link origin must be explicitly allowlisted without credentials or query data');
@@ -85,6 +87,22 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
         return { attempted };
     }
 
+    if (options.enableConfirmations && (!envelope || !mailer.prepareConfirmation || !mailer.sendPrepared))
+        throw new Error('Durable confirmation delivery is not configured');
+    async function prepareConfirmations(claim: PrivateClaim, targets: ConfirmationTarget[]): Promise<ConfirmationDelivery[]> {
+        const when = new Intl.DateTimeFormat('en-US', { timeZone: claim.meal.timezone, dateStyle: 'full', timeStyle: 'short' }).format(new Date(claim.meal.service_at));
+        const slot = claim.meal.slots.find(item => item.id === claim.slot_id);
+        const contribution = claim.whole_meal ? 'Whole meal' : `${slot?.label ?? 'Contribution'}: ${claim.quantity} ${slot?.unit ?? ''}`.trim();
+        return Promise.all(targets.map(async target => {
+            const id = crypto.randomUUID();
+            const identity = { id, claim_id: claim.id, idempotency_key: `meal-confirmation:${id}` };
+            const audience = target.key === 'volunteer' ? 'volunteer' : 'mentor';
+            const url = audience === 'mentor' ? new URL('/#meals', publicUrl) : publicUrl;
+            const payload = mailer.prepareConfirmation!({ to: target.email, audience, name: claim.name, meal: claim.meal.title, when, contribution, url: url.toString() });
+            return { ...identity, target: target.key, addressHash: await digestBytes(target.email), envelope: await envelope!.seal(payload, identity) };
+        }));
+    }
+
     async function operation(body: Record<string, unknown>, request: Request, ip: string): Promise<unknown> {
         const op = text(body.operation, 'operation', 30);
         if (op === 'list') { fields(body, ['operation']); return database.list(); }
@@ -121,7 +139,8 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
             if (typeof body.token !== 'string' || !/^m1_[a-f0-9]{64}$/.test(body.token)) linkError();
             if (op === 'verify') {
                 const access = randomToken();
-                const claim = await database.verify(await digestBytes(`verify:${body.token}`), await digestBytes(`access:${access}`));
+                const claim = await database.verify(await digestBytes(`verify:${body.token}`), await digestBytes(`access:${access}`),
+                    options.enableConfirmations ? prepareConfirmations : undefined);
                 return { access_token: access, claim };
             }
             const hashes: [Uint8Array, Uint8Array] = [await digestBytes(`access:${body.token}`), await digestBytes(`manage:${body.token}`)];

@@ -68,6 +68,49 @@ async function seed() {
 test.beforeEach(async () => { db = new PGlite(); leaseCount = 0; pool = pglitePool(() => db); mailer = new MockMealMailer(); gateway = makeGateway(); await seed(); });
 test.afterEach(async () => { await db.close(); });
 
+async function seedNoticeTargets() {
+    await db.exec(`create table auth.users(id uuid primary key, email text, email_confirmed_at timestamptz, deleted_at timestamptz);
+        create table public.team_positions(key text primary key, active boolean);
+        create table public.team_member_positions(user_id uuid, position_key text, revoked_at timestamptz);
+        insert into public.profiles values ('${id(4)}','mentor',true),('${id(5)}','mentor',false),('${id(6)}','mentor',true);
+        insert into auth.users values ('${id(1)}','coach1@example.invalid',now(),null),('${id(4)}','coach2@example.invalid',now(),null),
+          ('${id(5)}','inactive@example.invalid',now(),null),('${id(6)}','unverified@example.invalid',null,null);
+        insert into public.team_positions values ('lead_coach_1',true),('lead_coach_2',true);
+        insert into public.team_member_positions values
+          ('${id(1)}','lead_coach_1',null),('${id(4)}','lead_coach_2',null),('${id(5)}','lead_coach_2',null),('${id(6)}','lead_coach_2',null);`);
+}
+test('verification atomically queues one receipt and two private lead alerts; restarts never repeat them', async () => {
+    await seedNoticeTargets();
+    gateway = makeGateway({ enableConfirmations: true });
+    const { mail, claim: result } = await verified();
+    const queued = await raw("select * from meals_private.outbox where recipient_key<>'verification'");
+    expect(queued).toHaveLength(3);
+    expect(JSON.stringify(queued)).not.toContain('coach1@example.invalid');
+    expect(JSON.stringify(queued)).not.toContain(mail.manageToken);
+    expect(JSON.stringify(result)).not.toContain('coach1@example.invalid');
+    const snapshot = await call({ operation: 'manager' }, { manager: true });
+    expect(snapshot.body.claims).toHaveLength(1);
+    expect((await call({ operation: 'verify', token: mail.verificationToken })).status).toBe(403);
+    gateway = makeGateway({ enableConfirmations: true });
+    await gateway.dispatchPending(10);
+    await gateway.dispatchPending(10);
+    expect(mailer.confirmations.map(m => m.to).sort()).toEqual(['adult@example.invalid','coach1@example.invalid','coach2@example.invalid']);
+    expect(mailer.confirmations.filter(m => m.audience === 'mentor').every(m => m.url.endsWith('/#meals'))).toBe(true);
+    expect(JSON.stringify(mailer.confirmations)).not.toContain(mail.manageToken);
+    expect((await raw("select count(*)::int n from meals_private.outbox where recipient_key<>'verification' and status='sent' and envelope is null"))[0].n).toBe(3);
+});
+test('revoked position or changed email stops a queued mentor alert without undoing a signup', async () => {
+    await seedNoticeTargets();
+    gateway = makeGateway({ enableConfirmations: true });
+    await verified();
+    await db.exec(`update public.team_member_positions set revoked_at=now() where user_id='${id(1)}';
+      update auth.users set email='changed@example.invalid' where id='${id(4)}';`);
+    await gateway.dispatchPending(10);
+    expect(mailer.confirmations.map(m => m.to)).toEqual(['adult@example.invalid']);
+    expect((await raw("select count(*)::int n from meals_private.claims where status='confirmed'"))[0].n).toBe(1);
+    expect((await raw("select count(*)::int n from meals_private.outbox where recipient_key<>'verification' and status='failed' and envelope is null"))[0].n).toBe(2);
+});
+
 test('HTTP to SQL claim/verify/edit/cancel persists across new handlers and exposes coverage only', async () => {
     const receipt = await call(claim()); expect(receipt.status).toBe(200);
     expect(Object.keys(receipt.body).sort()).toEqual(['email_status', 'hold_expires_at', 'message', 'status']);

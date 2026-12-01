@@ -75,7 +75,10 @@ create table meals_private.outbox (
   status text not null default 'queued' check (status in ('queued','retry','sent','failed','uncertain')),
   envelope text check (octet_length(envelope) <= 131072),
   idempotency_key text not null unique,
-  budget_day date not null default (clock_timestamp() at time zone 'UTC')::date,
+  recipient_key text not null default 'verification'
+    check (recipient_key in ('verification','volunteer') or recipient_key ~ '^[a-f0-9-]{36}$'),
+  recipient_hash bytea check (octet_length(recipient_hash)=32),
+  budget_day date default (clock_timestamp() at time zone 'UTC')::date,
   attempts integer not null default 0 check (attempts between 0 and 5),
   delivery_uncertain boolean not null default false,
   first_attempt_at timestamptz,
@@ -87,7 +90,8 @@ create table meals_private.outbox (
   provider_id text check (length(provider_id)<=200),
   created_at timestamptz not null default clock_timestamp(),
   updated_at timestamptz not null default clock_timestamp(),
-  unique (claim_id),
+  unique (claim_id,recipient_key),
+  check ((recipient_key='verification') = (recipient_hash is null)),
   check ((lease_token is null) = (lease_until is null)),
   check (terminal_at is null or envelope is null)
 );
@@ -201,7 +205,7 @@ begin
       'quantity',c.quantity,'name',p.name,'email',p.email,
       'status',case when c.status='pending' and c.hold_expires_at<=clock_timestamp() then 'expired' else c.status end,
       'email_status',o.status,'hold_expires_at',c.hold_expires_at,'version',c.version) order by c.created_at,c.id)
-    from meals_private.claims c join meals_private.parent_contacts p on p.id=c.contact_id join meals_private.outbox o on o.claim_id=c.id),'[]'::jsonb),
+    from meals_private.claims c join meals_private.parent_contacts p on p.id=c.contact_id join meals_private.outbox o on o.claim_id=c.id and o.recipient_key='verification'),'[]'::jsonb),
     'mail_mode','disabled','daily_budget_remaining',(select greatest(0,daily_limit-case when utc_day=(clock_timestamp() at time zone 'UTC')::date then used else 0 end) from meals_private.mail_budget));
 end$$;
 
@@ -363,7 +367,7 @@ begin
     if prior.fingerprint<>fp then raise exception 'Request key already used'; end if;
     select * into c from meals_private.claims where id=prior.claim_id;
     return jsonb_build_object('claim_id',c.id,'status','pending_verification','hold_expires_at',case when c.status='pending' and c.hold_expires_at>clock_timestamp() then c.hold_expires_at else null end,'replayed',true,
-      'email_status',(select status from meals_private.outbox where claim_id=c.id),'outbox_id',(select id from meals_private.outbox where claim_id=c.id),'can_send',false);
+      'email_status',(select status from meals_private.outbox where claim_id=c.id and recipient_key='verification'),'outbox_id',(select id from meals_private.outbox where claim_id=c.id and recipient_key='verification'),'can_send',false);
   end if;
   if m.status<>'open' or m.service_at<=clock_timestamp() then raise exception 'Meal is not accepting contributions'; end if;
   perform meals_private.expire_holds(p_meal);
@@ -426,6 +430,47 @@ begin
   update meals_private.meals set version=version+1,updated_at=clock_timestamp() where id=c.meal_id;
   insert into meals_private.history(meal_id,claim_id,action,version) values(c.meal_id,c.id,'confirmed',c.version);
   return meals_private.private_claim(c.id,until_time);
+end$$;
+
+-- Only a trusted server transaction may request or queue confirmation targets.
+-- Lead mentor identities derive from current active positions, not request data.
+create function meals_private.confirmation_targets(p_claim uuid) returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+declare result jsonb;
+begin
+  if not exists(select 1 from meals_private.claims where id=p_claim and status='confirmed') then return '[]'::jsonb; end if;
+  with leads as (
+    select distinct p.id::text target_key,lower(u.email) email
+    from public.profiles p join public.team_member_positions mp on mp.user_id=p.id and mp.revoked_at is null
+      join public.team_positions tp on tp.key=mp.position_key and tp.active
+      join auth.users u on u.id=p.id
+    where p.active and p.role='mentor' and tp.key in ('lead_coach_1','lead_coach_2')
+      and u.email_confirmed_at is not null and u.email is not null and u.deleted_at is null
+      and length(u.email)<=254 and u.email ~ '^[^[:space:]<>@]+@[^[:space:]<>@]+[.][^[:space:]<>@]+$'
+    order by 1 limit 3
+  )
+  select jsonb_agg(jsonb_build_object('key',target_key,'email',email) order by target_key) into result from (
+    select 'volunteer'::text target_key, pc.email
+      from meals_private.claims c join meals_private.parent_contacts pc on pc.id=c.contact_id where c.id=p_claim
+    union all
+    -- A misconfigured third lead must not receive an alert.
+    select target_key,email from leads where (select count(*) from leads)<=2
+  ) recipients;
+  return coalesce(result,'[]'::jsonb);
+end$$;
+
+create function meals_private.queue_confirmation(p_claim uuid,p_outbox uuid,p_recipient text,p_email_hash bytea,p_envelope text) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+  if p_recipient='verification' or octet_length(p_email_hash) is distinct from 32
+    or not exists(select 1 from jsonb_array_elements(meals_private.confirmation_targets(p_claim)) z
+      where z->>'key'=p_recipient and sha256(convert_to(z->>'email','UTF8'))=p_email_hash)
+    then return false; end if;
+  insert into meals_private.outbox(id,claim_id,recipient_key,recipient_hash,idempotency_key,envelope,budget_day,retry_until)
+    values(p_outbox,p_claim,p_recipient,p_email_hash,'meal-confirmation:'||p_outbox::text,p_envelope,null,
+      least(clock_timestamp()+interval '22 hours',(select m.service_at from meals_private.claims c join meals_private.meals m on m.id=c.meal_id where c.id=p_claim)))
+    on conflict(claim_id,recipient_key) do nothing;
+  return found;
 end$$;
 
 create function meals_private.inspect(p_access_hash bytea) returns jsonb language plpgsql security definer set search_path='' as $$
@@ -526,12 +571,16 @@ begin
   if o.envelope is null or o.terminal_at is not null then return null; end if;
   -- Never exhaust/terminalize a worker that still owns its active final lease.
   if o.lease_until>clock_timestamp() then return null; end if;
-  if c.status<>'pending' or c.hold_expires_at<=clock_timestamp()+interval '10 seconds' or o.retry_until<=clock_timestamp()+interval '10 seconds'
-    or (o.first_attempt_at is not null and o.first_attempt_at<=clock_timestamp()-interval '23 hours') or o.attempts>=5
-    or not exists(select 1 from meals_private.meals where id=c.meal_id and status='open' and service_at>clock_timestamp()+interval '10 seconds') then
+  if (o.recipient_key='verification' and (c.status<>'pending' or c.hold_expires_at<=clock_timestamp()+interval '10 seconds'
+      or not exists(select 1 from meals_private.meals where id=c.meal_id and status='open' and service_at>clock_timestamp()+interval '10 seconds')))
+    or (o.recipient_key<>'verification' and (c.status<>'confirmed'
+      or not exists(select 1 from jsonb_array_elements(meals_private.confirmation_targets(c.id)) z
+        where z->>'key'=o.recipient_key and sha256(convert_to(z->>'email','UTF8'))=o.recipient_hash)))
+    or o.retry_until<=clock_timestamp()+interval '10 seconds'
+    or (o.first_attempt_at is not null and o.first_attempt_at<=clock_timestamp()-interval '23 hours') or o.attempts>=5 then
     update meals_private.outbox set envelope=null,terminal_at=clock_timestamp(),lease_token=null,lease_until=null,
       status=case when attempts=0 or status='retry' then 'failed' else status end,updated_at=clock_timestamp() where id=o.id;
-    if c.status='pending' and (o.attempts=0 or o.status='retry') then
+    if o.recipient_key='verification' and c.status='pending' and (o.attempts=0 or o.status='retry') then
       update meals_private.claims set status='expired',version=version+1,updated_at=clock_timestamp() where id=c.id returning * into c;
       update meals_private.tokens set revoked_at=clock_timestamp() where claim_id=c.id and revoked_at is null;
       update meals_private.meals set version=version+1,updated_at=clock_timestamp() where id=c.meal_id;
@@ -542,8 +591,8 @@ begin
   if o.next_attempt_at>clock_timestamp() then return null; end if;
   day_now:=(clock_timestamp() at time zone 'UTC')::date;
   update meals_private.mail_budget set used=0,attempts_used=0,utc_day=day_now where utc_day<>day_now;
-  if not meals_private.mail_capacity(p_usage,0) then return null; end if;
-  if o.budget_day<>day_now then
+  if not meals_private.mail_capacity(p_usage,case when o.budget_day is null then 1 else 0 end) then return null; end if;
+  if o.budget_day is distinct from day_now then
     update meals_private.mail_budget set used=used+1 where singleton;
     update meals_private.outbox set budget_day=day_now where id=o.id;
   end if;
@@ -563,7 +612,7 @@ begin
   select * into c from meals_private.claims where id=c.id for update;
   select * into o from meals_private.outbox where id=p_outbox for update;
   if o.lease_token is distinct from p_lease or p_lease is null or o.lease_until<=clock_timestamp() or o.terminal_at is not null then return false; end if;
-  retry:=p_status<>'sent' and p_retryable and o.attempts<5 and c.status='pending'
+  retry:=p_status<>'sent' and p_retryable and o.attempts<5 and ((o.recipient_key='verification' and c.status='pending') or (o.recipient_key<>'verification' and c.status='confirmed'))
     and least(c.hold_expires_at,o.retry_until)>clock_timestamp()+make_interval(secs=>20*power(2,o.attempts-1)::integer)+interval '10 seconds'
     and o.first_attempt_at>clock_timestamp()-interval '23 hours';
   -- A later definitive rejection does not prove an earlier timed-out attempt
@@ -573,7 +622,7 @@ begin
     next_attempt_at=clock_timestamp()+make_interval(secs=>20*power(2,o.attempts-1)::integer),
     envelope=case when retry then envelope else null end,terminal_at=case when retry then null else clock_timestamp() end,
     provider_id=case when p_status='sent' then p_provider_id else provider_id end,updated_at=clock_timestamp() where id=o.id;
-  if outcome='failed' and c.status='pending' then
+  if outcome='failed' and o.recipient_key='verification' and c.status='pending' then
     update meals_private.claims set status='expired',version=version+1,updated_at=clock_timestamp() where id=c.id returning * into c;
     update meals_private.tokens set revoked_at=clock_timestamp() where claim_id=c.id and revoked_at is null;
     update meals_private.meals set version=version+1,updated_at=clock_timestamp() where id=c.meal_id;
@@ -611,6 +660,7 @@ grant execute on function public.meals_manager_context(),public.meals_manager_sa
 grant usage on schema meals_private to service_role;
 grant execute on function meals_private.list_public(),meals_private.reserve_request(bytea),
   meals_private.create_hold(uuid,uuid,boolean,integer,text,text,bytea,bytea,bytea,bytea,uuid,uuid,text,jsonb),
+  meals_private.confirmation_targets(uuid),meals_private.queue_confirmation(uuid,uuid,text,bytea,text),
   meals_private.verify(bytea,bytea),meals_private.reopen_session(bytea,bytea),meals_private.inspect(bytea),meals_private.change_claim(bytea,integer,integer,boolean),
   meals_private.begin_delivery(uuid,jsonb),meals_private.finish_delivery(uuid,uuid,text,boolean,text),meals_private.due_deliveries(integer) to service_role;
 commit;
