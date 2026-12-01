@@ -97,9 +97,9 @@ export async function runMealsIntegration({ base, anonKey, sql, registerSecret, 
     assert.equal((await ok(claim)).email_status, 'sent'); assert.equal(mailer.mailbox.length, 1);
     const captured = mailer.mailbox[0], verified = await ok({ operation: 'verify', token: captured.verificationToken });
     assert.equal(verified.claim.status, 'confirmed');
-    const context = await parse(await rpc('meals_manager_context', {}, users.admin));
+    const context = await parse(await rpc('meals_manager_context', {}, users.mentor));
     const managed = context.claims.find(c => c.id === verified.claim.id); assert.equal(managed.email, claim.email);
-    const cancelled = await rpc('meals_manager_cancel_claim', { p_claim: managed.id, p_version: managed.version, p_reason: 'Synthetic real API cancellation' }, users.admin);
+    const cancelled = await rpc('meals_manager_cancel_claim', { p_claim: managed.id, p_version: managed.version, p_reason: 'Synthetic real API cancellation' }, users.mentor);
     assert.equal(cancelled.status, 204); await cancelled.text();
     // PostgREST void returns an empty response, so cancellation is also verified
     // by the durable gateway rather than trusting response status alone.

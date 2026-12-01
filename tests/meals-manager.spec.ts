@@ -55,7 +55,7 @@ async function fixture(page: Page) {
 }
 async function open(page: Page) {
   await page.goto('/#meals');
-  await expect(page.getByRole('heading', { name: 'Saturday meals', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saturday lunches', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saturday build lunch', exact: true })).toBeVisible();
 }
 
@@ -211,7 +211,7 @@ test('busy writes cannot be repeated and completion after navigation cannot reop
   await expect(page.getByRole('button', { name: 'Refresh status', exact: true })).toBeDisabled();
   await page.evaluate(() => { location.hash = '#events'; });
   release();
-  await expect(page.getByRole('heading', { name: 'Saturday meals', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Saturday lunches', exact: true })).toHaveCount(0);
   await expect(page.getByLabel('Meal title', { exact: true })).toHaveCount(0);
   expect(state.saves).toHaveLength(1);
 });
