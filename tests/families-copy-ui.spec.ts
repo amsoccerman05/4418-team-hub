@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { session } from './hub-session';
+
+async function setup(page: Page, role: 'mentor' | 'project_lead') {
+  await session(page);
+  let writes: unknown[] = [];
+  await page.route('https://attendance-test.supabase.invalid/rest/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/profiles')) return route.fulfill({ json: { display_name: 'Test User', role, active: true } });
+    if (path.endsWith('/families_read_copy')) return route.fulfill({ json: { revision: 0, texts: {} } });
+    if (path.endsWith('/families_publish_copy')) {
+      const body = route.request().postDataJSON();
+      writes.push(body);
+      return route.fulfill({ json: { revision: 1, texts: body.new_texts } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  return writes;
+}
+
+test('mentor can preview and publish only after explicitly confirming the update', async ({ page }) => {
+  const writes = await setup(page, 'mentor');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/#families-editor');
+  const title = page.getByLabel('Page title', { exact: true });
+  await expect(title).toHaveValue('Family schedule');
+  await title.fill('Team 4418 families');
+  await page.getByRole('button', { name: 'Preview changes', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Preview changes' })).toContainText('Team 4418 families');
+  expect(writes).toHaveLength(0);
+  await page.getByRole('button', { name: 'Publish to Families page' }).click();
+  await expect(page.getByText('Published to the Families page.')).toBeVisible();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ expected_revision: 0, new_texts: { title: 'Team 4418 families' } });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('a Project Lead cannot open the editor by URL or submit a change', async ({ page }) => {
+  const writes = await setup(page, 'project_lead');
+  await page.goto('/#families-editor');
+  await expect(page.getByText('An active Mentor account is required', { exact: false })).toBeVisible();
+  await expect(page.getByLabel('Page title')).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+});
+
+test('signed-out families see published wording and keep the calendar and Contact Us links', async ({ page }) => {
+  // Vite's SPA fallback serves the Hub root for a folder URL in dev; Pages
+  // serves the matching index. Map the test URL exactly as production does.
+  await page.route('**/families/', r => r.fulfill({
+    contentType: 'text/html',
+    body: readFileSync(new URL('../public/families/index.html', import.meta.url), 'utf8'),
+  }));
+  await page.route('**/families/family-copy-config.mjs', r => r.fulfill({ contentType: 'text/javascript', body: 'export default { key: "sb_publishable_synthetic" };' }));
+  let reads = 0;
+  await page.route('https://tuxwavmjvjfhmaddchtr.supabase.co/rest/v1/rpc/families_read_copy', r => {
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'apikey, content-type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    reads++;
+    return r.fulfill({ headers, json: { revision: 1, texts: { title: 'A new family title' } } });
+  });
+  await page.goto('/families/');
+  await expect(page.getByRole('heading', { name: 'Next meeting' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'A new family title' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download .ics' })).toHaveAttribute('href', './4418-family-schedule.ics');
+  await expect(page.getByRole('link', { name: 'Contact Us' })).toHaveAttribute('href', 'https://www.frc4418.org/#footer');
+  await expect(page.getByRole('heading', { name: 'Quick links' })).toHaveCount(0);
+  expect(reads).toBe(1);
+});

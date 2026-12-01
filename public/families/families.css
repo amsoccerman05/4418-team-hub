@@ -37,3 +37,5 @@ ul{margin:.55rem 0;padding-left:1.25rem}li + li{margin-top:.25rem}
 .date-list{list-style:none;padding:0}.date-list li{padding:.65rem 0;border-top:1px solid #e0e7ec}.date-list span{display:block;color:#42576e}
 footer{display:flex;gap:1rem;justify-content:space-between;color:#42576e;padding:.2rem 0 1.7rem;font-size:.85rem}
 @media(max-width:650px){.two{display:block}.intro{margin-top:1.6rem}.spotlight{min-height:0}.bar>a:last-child{font-size:.85rem}footer{flex-wrap:wrap}}
+
+[data-family-copy] { white-space: pre-line; overflow-wrap: anywhere; }
