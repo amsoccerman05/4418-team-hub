@@ -27,10 +27,10 @@ async function hold(key = 'first', extra: Record<string, any> = {}) {
   await server();
   const p = { meal: meal.id, slot: mainSlot, whole: false, quantity: 2, name: 'Synthetic Parent', email: 'parent@example.invalid', ...extra };
   return (await query('select meals_private.create_hold($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) result',
-    [p.meal,p.slot,p.whole,p.quantity,p.name,p.email,h('request:'+key),h('verify:'+key),h('manage:'+key),h('ip:'+key),randomUUID(),randomUUID(),SQL_DELIVERY_ENVELOPE,syntheticProviderUsage()]))[0].result;
+    [p.meal,p.slot,p.whole,p.quantity,p.name,p.email,h('request:'+key),h('verify:'+key),h('manage:'+key),h('ip:'+key),randomUUID(),randomUUID(),SQL_DELIVERY_ENVELOPE,extra.quotaEvidence ?? syntheticProviderUsage()]))[0].result;
 }
-async function beginDelivery(oid: string) {
-  await server();const lease=(await query('select meals_private.begin_delivery($1,$2) lease',[oid,syntheticProviderUsage()]))[0].lease;
+async function beginDelivery(oid: string, usage = syntheticProviderUsage()) {
+  await server();const lease=(await query('select meals_private.begin_delivery($1,$2) lease',[oid,usage]))[0].lease;
   if(lease)deliveryLeases.set(oid,lease.lease_token);return lease;
 }
 async function finishDelivery(oid: string,status='failed') {
@@ -53,6 +53,7 @@ test.beforeEach(async () => {
     create table public.profiles(id uuid primary key,role text,active boolean);
     insert into profiles values('${id(1)}','mentor',true),('${id(2)}','admin',true),('${id(3)}','lead',true),('${id(4)}','student',true),('${id(5)}','mentor',false),('${id(6)}','readonly',true);`);
   await db.exec(readFileSync('supabase/drafts/saturday-meals.sql','utf8'));
+  await db.exec(readFileSync('supabase/drafts/saturday-meals-private-allocation.sql','utf8'));
   await db.exec(syntheticMailApproval(50)); // Explicit synthetic test budget; draft defaults to zero.
   await as(1);meal=await save(draft());
   mainSlot=meal.slots.find((s:any)=>s.category==='main').id;drinkSlot=meal.slots.find((s:any)=>s.category==='drink').id;
@@ -264,4 +265,49 @@ test('new slot identifiers are server assigned; request quota commits independen
   for(let i=0;i<3;i++)expect((await query('select meals_private.reserve_request($1) ok',[h('request-ip')]))[0].ok).toBe(false);
   expect((await raw("select used from meals_private.rate_windows where kind='request'"))[0].used).toBe(121);
   await server();await expect(query('select meals_private.reserve_request($1)',[new Uint8Array(1)])).rejects.toThrow(/Invalid request hash/);
+});
+
+const allocation = JSON.stringify({usePrivateAllocation:true});
+async function setSyntheticAllocation(used = 20) {
+  await raw(`update meals_private.mail_budget set quota_mode='private-allocation', manual_hard_cap_verified=true,
+    daily_limit=8, reserved_daily=25, reserved_monthly=100, notification_daily_allowance=8,
+    quota_approved_until=clock_timestamp()+interval '30 minutes',
+    manual_snapshot=jsonb_build_object('fetchedAt',clock_timestamp(),'dailyUsed',$1::integer,'monthlyUsed',160,
+      'dailyLimit',100,'monthlyLimit',3000,'dailyResetsAt',clock_timestamp()+interval '2 hours','monthlyResetsAt',clock_timestamp()+interval '1 day')`,[used]);
+}
+test('short manually verified allocation works without provider usage but never falls back into it',async()=>{
+  await expect(hold('premature',{quotaEvidence:allocation})).rejects.toThrow(/budget reached/);
+  await setSyntheticAllocation();
+  await expect(hold('missing-marker')).rejects.toThrow(/budget reached/);
+  await expect(hold('null-or-error',{quotaEvidence:'null'})).rejects.toThrow(/budget reached/);
+  const created=await hold('bounded',{quotaEvidence:allocation});
+  expect(created.outbox_id).toBeTruthy();
+  expect(await beginDelivery(created.outbox_id,allocation)).not.toBeNull();
+  await finishDelivery(created.outbox_id,'sent');
+  expect(await verify('bounded')).toMatchObject({status:'confirmed'});
+  const claim=await inspect('bounded');
+  await change('bounded',claim.version,null,true);
+  expect((await list())[0].slots.find((s:any)=>s.id===mainSlot).confirmed).toBe(0);
+});
+test('allocation refuses stale snapshots, unknown caps, unverified hard caps, low reserves, backlog and over-budget attempts',async()=>{
+  for(const statement of [
+    "manual_snapshot=jsonb_set(manual_snapshot,'{fetchedAt}',to_jsonb(clock_timestamp()-interval '3 hours'))",
+    "quota_approved_until=clock_timestamp()+interval '3 hours'",
+    "manual_hard_cap_verified=false",
+    "reserved_daily=0",
+    "manual_snapshot=jsonb_set(manual_snapshot,'{monthlyLimit}','null'::jsonb)",
+    "attempts_used=daily_limit",
+    "notification_daily_allowance=0,"
+    + " manual_snapshot=jsonb_set(manual_snapshot,'{dailyUsed}','99'::jsonb)",
+  ]){
+    await setSyntheticAllocation();
+    await raw('update meals_private.mail_budget set attempts_used=0');
+    await raw('update meals_private.mail_budget set '+statement);
+    await expect(hold('denied',{quotaEvidence:allocation})).rejects.toThrow(/budget reached/);
+  }
+  await setSyntheticAllocation();
+  await raw("create table public.team_notifications (channel text,status text,first_attempt_at timestamptz)");
+  await raw("insert into public.team_notifications select 'email','pending',null from generate_series(1,9)");
+  await expect(hold('denied',{quotaEvidence:allocation})).rejects.toThrow(/budget reached/);
+  expect((await raw('select count(*)::int n from meals_private.outbox'))[0].n).toBe(0);
 });

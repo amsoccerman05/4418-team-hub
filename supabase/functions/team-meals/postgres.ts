@@ -1,6 +1,6 @@
 import type { ClaimInput, ManagedClaim, MealDraft, MealManagerSnapshot, PrivateClaim, PublicMeal } from '../../../src/meals/types.ts';
 import { GatewayError } from './gateway.ts';
-import type { MailResult, ProviderUsage } from './mail.ts';
+import type { MailResult, MealQuotaEvidence } from './mail.ts';
 import type { DeliveryIdentity } from './envelope.ts';
 
 /** Inject a trusted direct server pool, never a browser/PostgREST query client.
@@ -111,7 +111,7 @@ export class PostgresMealDatabase {
         return this.call('select meals_private.reserve_request($1::bytea) as result', [hash]);
     }
     list(): Promise<PublicMeal[]> { return this.call('select meals_private.list_public() as result'); }
-    createHold(input: ClaimInput, hashes: HoldHashes, delivery: PreparedDelivery, usage: ProviderUsage | null): Promise<SqlHold> {
+    createHold(input: ClaimInput, hashes: HoldHashes, delivery: PreparedDelivery, usage: MealQuotaEvidence | null): Promise<SqlHold> {
         return this.call('select meals_private.create_hold($1::uuid,$2::uuid,$3::boolean,$4::integer,$5::text,$6::text,$7::bytea,$8::bytea,$9::bytea,$10::bytea,$11::uuid,$12::uuid,$13::text,$14::jsonb) as result',
             [input.meal_id, input.slot_id, input.whole_meal, input.quantity, input.name, input.email, hashes.request, hashes.verify, hashes.manage, hashes.ip, delivery.claim_id, delivery.id, delivery.envelope, usage ? JSON.stringify(usage) : null]);
     }
@@ -147,7 +147,7 @@ export class PostgresMealDatabase {
     change(hashes: [Uint8Array, Uint8Array], version: number, quantity: number | null, cancel: boolean): Promise<PrivateClaim> {
         return this.capability(hashes, hash => this.call('select meals_private.change_claim($1::bytea,$2::integer,$3::integer,$4::boolean) as result', [hash, version, quantity, cancel]));
     }
-    beginDelivery(id: string, usage: ProviderUsage | null): Promise<DeliveryLease | null> {
+    beginDelivery(id: string, usage: MealQuotaEvidence | null): Promise<DeliveryLease | null> {
         return this.call('select meals_private.begin_delivery($1::uuid,$2::jsonb) as result', [id, usage ? JSON.stringify(usage) : null]);
     }
     finishDelivery(lease: DeliveryLease, result: MailResult): Promise<boolean> {

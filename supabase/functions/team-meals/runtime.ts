@@ -174,6 +174,9 @@ export async function createMealRuntime(dependencies: MealRuntimeDependencies): 
         phase = 'envelope_key';
         if (envelopeKey !== undefined && !validEnvelopeKey(envelopeKey, local)) return reject();
         phase = 'dispatch';
+        const quotaMode = env.get('MEALS_USAGE_MODE');
+        if (quotaMode !== undefined && quotaMode !== 'provider' && quotaMode !== 'private-allocation') return reject();
+        if (quotaMode === 'private-allocation' && (local || mailer.mode !== 'resend')) return reject();
         const dispatchEnabled = env.get('MEALS_DISPATCH_ENABLED') === 'true';
         const enableConfirmations = env.get('MEALS_CONFIRMATIONS_ENABLED') === 'true';
         if (enableConfirmations && (!dispatchEnabled || mailer.mode === 'disabled')) return reject();
@@ -185,7 +188,7 @@ export async function createMealRuntime(dependencies: MealRuntimeDependencies): 
             ssl: local ? false : { rejectUnauthorized: true, ...(env.get('MEALS_DATABASE_CA') ? { ca: env.get('MEALS_DATABASE_CA') } : {}) },
         });
         phase = 'gateway';
-        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, enableConfirmations, deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
+        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, enableConfirmations, usePrivateAllocation: quotaMode === 'private-allocation', deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
         phase = 'ready'; diagnostic('enabled');
         return { state: 'enabled', async handle(request) {
             const url = new URL(request.url);

@@ -4,7 +4,7 @@ on:
     paths:
       - 'src/meals/**'
       - 'supabase/functions/team-meals/**'
-      - 'supabase/drafts/saturday-meals.sql'
+      - 'supabase/drafts/saturday-meals*.sql'
       - 'tests/meals-*.spec.ts'
       - 'tests/helpers/meal-*.ts'
       - 'supabase/config.toml'

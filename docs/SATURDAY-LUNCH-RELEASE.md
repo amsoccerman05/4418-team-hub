@@ -36,3 +36,28 @@ student information or individual dietary needs in public guidance.
 - Only after a controlled round trip and signed-out checks should the
   Families page point to the live signup. Keep the current volunteer links
   operational until then.
+
+## Sending-only credential pilot (not an automatic fallback)
+
+The production credential can send but cannot read Resend account usage.
+Keep its permissions unchanged. For a short supervised pilot only, review
+`supabase/drafts/saturday-meals-private-allocation.sql`. It stages a private
+operator-entered allocation, initially off, with no account data or limits
+preloaded. Meet all of these conditions before using it:
+
+- Recheck the matching team's usage dashboard immediately before the test.
+  Confirm both hard limits and that paid overages are off. Record actual daily
+  and monthly usage, both reset times, the observation time, and a short expiry
+  within two hours and before either reset. Do not reuse a previous observation.
+- Set the backend and the private budget to `private-allocation` explicitly.
+  The existing least-privilege sending key is reused. A missing API response
+  never activates this mode. The browser can't read or change its snapshot.
+- Reserve at least 25 daily and 100 monthly messages for other uses, set a
+  conservative shared backlog allowance, and approve at most 12 meal provider
+  attempts per day. The reduced pilot cap covers retries too; it is not a
+  permanent public operating plan. If the other senders are unusually busy,
+  leave mail off. The account's hard cap is a final guard, not a reservation.
+- Keep the Families link unchanged and public signup disabled during controlled
+  inbox validation. Identify the intended test recipients and what they will
+  receive before any additional real send. Agree on contact retention and a
+  sustainable quota plan before opening it to families.

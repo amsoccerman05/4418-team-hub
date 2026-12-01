@@ -2,7 +2,7 @@ import type { ClaimReceipt, PrivateClaim } from '../../../src/meals/types.ts';
 import { claimInput, createMealTransport, digest, fail, fields, integer, linkError, randomToken, RECEIPT_MESSAGE, text, validateMeal } from './gateway.ts';
 import { DisabledMealMailer, mockProviderUsage } from './mail.ts';
 import { createMealEnvelope, SYNTHETIC_ENVELOPE_KEY } from './envelope.ts';
-import type { MailResult, MealMailer, ProviderUsage, VerificationMail } from './mail.ts';
+import type { MailResult, MealMailer, MealQuotaEvidence, VerificationMail } from './mail.ts';
 import { PostgresMealDatabase } from './postgres.ts';
 import type { ConfirmationDelivery, ConfirmationTarget, MealSqlPool, SqlHold, VerifiedMealManager } from './postgres.ts';
 
@@ -11,6 +11,7 @@ export type PostgresMealGatewayOptions = {
     allowedOrigins: string[];
     publicBaseUrl: string;
     mailer?: MealMailer;
+    usePrivateAllocation?: boolean;
     /** Base64 32-byte wrapping key. Never sent to SQL or the public client. */
     envelopeKey?: string;
     /** Synthetic harness only: queue then exercise authenticated worker recovery. */
@@ -55,12 +56,13 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
     if (mailer.mode === 'resend' && (!options.envelopeKey || !mailer.prepare || !mailer.sendPrepared || !mailer.readUsage))
         throw new Error('Durable provider delivery is not configured');
     const envelope = mailer.mode === 'disabled' ? null : createMealEnvelope(options.envelopeKey ?? SYNTHETIC_ENVELOPE_KEY);
-    async function usage(): Promise<ProviderUsage | null> {
+    async function usage(): Promise<MealQuotaEvidence | null> {
         if (mailer.mode === 'disabled') return null;
+        if (options.usePrivateAllocation && mailer.mode === 'resend') return { usePrivateAllocation: true };
         try { return mailer.readUsage ? await mailer.readUsage() : mailer.mode === 'mock' ? mockProviderUsage() : null; }
         catch { return null; } // Unknown account usage must never be treated as zero.
     }
-    async function dispatch(id: string, currentUsage?: ProviderUsage | null): Promise<boolean> {
+    async function dispatch(id: string, currentUsage?: MealQuotaEvidence | null): Promise<boolean> {
         if (!envelope || mailer.mode === 'disabled') return false;
         const lease = await database.beginDelivery(id, currentUsage === undefined ? await usage() : currentUsage);
         if (!lease) return false;
