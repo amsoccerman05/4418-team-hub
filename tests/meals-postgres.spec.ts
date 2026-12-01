@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createPostgresMealGateway, digestBytes } from '../supabase/functions/team-meals/postgres-gateway';
 import { PostgresMealDatabase, type MealSqlConnection, type MealSqlPool } from '../supabase/functions/team-meals/postgres';
 import { MockMealMailer } from '../supabase/functions/team-meals/mail';
+import { ResendMealMailer } from '../supabase/functions/team-meals/provider';
 import type { MealDraft, PublicMeal } from '../src/meals/types';
 import inertHandler from '../supabase/functions/team-meals/index';
 import { syntheticMailApproval } from './helpers/meal-delivery-fixture.ts';
@@ -62,6 +63,7 @@ async function seed() {
       create table public.profiles(id uuid primary key, role text, active boolean);
       insert into public.profiles values('${id(1)}', 'mentor', true), ('${id(2)}', 'admin', true), ('${id(3)}', 'student', true);`);
     await db.exec(readFileSync('supabase/drafts/saturday-meals.sql', 'utf8'));
+    await db.exec(readFileSync('supabase/drafts/saturday-meals-private-allocation.sql', 'utf8'));
     await db.exec(syntheticMailApproval(100));
     meal = await new PostgresMealDatabase(pool).saveMeal({ id: id(1) }, draft());
 }
@@ -254,4 +256,40 @@ test('pooled transaction rollback and uncertain commit never retry or leak SQL d
     const fake = makeGateway({ pool: { connect: async () => connection } });
     const result = await call({ operation: 'list' }, { use: fake }); expect(result.status).toBe(503); expect(JSON.stringify(result.body)).not.toContain('private-email');
     expect(statements.filter(s => s === 'commit')).toHaveLength(1); expect(statements.at(-1)).toBe('rollback'); expect(releaseError?.message).toBe('Discard uncertain meal database connection');
+});
+
+
+test('sending-only mode signs up, verifies, sends the three receipts and cancels without calling account usage', async () => {
+    await seedNoticeTargets();
+    await db.exec(`update meals_private.mail_budget set quota_mode='private-allocation', manual_hard_cap_verified=true,
+      daily_limit=8,reserved_daily=25,reserved_monthly=100,notification_daily_allowance=8,
+      quota_approved_until=clock_timestamp()+interval '20 minutes',
+      manual_snapshot=jsonb_build_object('fetchedAt',clock_timestamp(),'dailyUsed',20,'monthlyUsed',160,
+        'dailyLimit',100,'monthlyLimit',3000,'dailyResetsAt',clock_timestamp()+interval '1 hour',
+        'monthlyResetsAt',clock_timestamp()+interval '1 day')`);
+    const requests:string[]=[];
+    const messages:Array<{to:string[];text:string}>=[];
+    const fake = new ResendMealMailer({enabled:true,apiKey:'synthetic-sending-only',from:'Team <sender@example.invalid>',
+      fetcher:async (input,init)=>{
+        requests.push(String(input));
+        if(String(input)!=='https://api.resend.com/emails'||init?.method!=='POST')return new Response(null,{status:403});
+        messages.push(JSON.parse(String(init.body)));
+        return Response.json({id:'synthetic-'+messages.length});
+      }});
+    gateway=makeGateway({mailer:fake,usePrivateAllocation:true,enableConfirmations:true,
+      envelopeKey:Buffer.from(Array.from({length:32},(_,i)=>i+1)).toString('base64')});
+    expect((await call(claim())).body.email_status).toBe('sent');
+    const token=messages[0].text.match(/#verify=(m1_[a-f0-9]{64})/)?.[1];
+    expect(token).toBeTruthy();
+    const verified=await call({operation:'verify',token});
+    expect(verified.status).toBe(200);
+    expect((await gateway.dispatchPending(3)).attempted).toBe(3);
+    expect((await gateway.dispatchPending(3)).attempted).toBe(0);
+    expect(messages.slice(1).map(m=>m.to[0]).sort()).toEqual(['adult@example.invalid','coach1@example.invalid','coach2@example.invalid']);
+    expect(requests).toEqual(Array(4).fill('https://api.resend.com/emails'));
+    const cancel=await call({operation:'cancel',token:verified.body.access_token,version:verified.body.claim.version});
+    expect(cancel.body.status).toBe('cancelled');
+    await db.exec("update meals_private.mail_budget set quota_approved_until=clock_timestamp()-interval '1 second'");
+    expect((await call(claim({idempotency_key:'expired-check-0001',email:'other@example.invalid'}))).status).not.toBe(200);
+    expect(messages).toHaveLength(4);
 });
