@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { session } from './hub-session';
 
 async function setup(page: Page, role: 'mentor' | 'project_lead') {
@@ -44,11 +45,29 @@ test('a Project Lead cannot open the editor by URL or submit a change', async ({
 });
 
 test('signed-out families see published wording and keep the calendar and Contact Us links', async ({ page }) => {
+  // Vite's SPA fallback serves the Hub root for a folder URL in dev; Pages
+  // serves the matching index. Map the test URL exactly as production does.
+  await page.route('**/families/', r => r.fulfill({
+    contentType: 'text/html',
+    body: readFileSync(new URL('../public/families/index.html', import.meta.url), 'utf8'),
+  }));
   await page.route('**/families/family-copy-config.mjs', r => r.fulfill({ contentType: 'text/javascript', body: 'export default { key: "sb_publishable_synthetic" };' }));
-  await page.route('https://tuxwavmjvjfhmaddchtr.supabase.co/rest/v1/rpc/families_read_copy', r => r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, json: { revision: 1, texts: { title: 'A new family title' } } }));
+  let reads = 0;
+  await page.route('https://tuxwavmjvjfhmaddchtr.supabase.co/rest/v1/rpc/families_read_copy', r => {
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'apikey, content-type',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    };
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers });
+    reads++;
+    return r.fulfill({ headers, json: { revision: 1, texts: { title: 'A new family title' } } });
+  });
   await page.goto('/families/');
+  await expect(page.getByRole('heading', { name: 'Next meeting' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'A new family title' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Download .ics' })).toHaveAttribute('href', './4418-family-schedule.ics');
   await expect(page.getByRole('link', { name: 'Contact Us' })).toHaveAttribute('href', 'https://www.frc4418.org/#footer');
   await expect(page.getByRole('heading', { name: 'Quick links' })).toHaveCount(0);
+  expect(reads).toBe(1);
 });
