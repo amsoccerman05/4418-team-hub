@@ -293,3 +293,36 @@ test('sending-only mode signs up, verifies, sends the three receipts and cancels
     expect((await call(claim({idempotency_key:'expired-check-0001',email:'other@example.invalid'}))).status).not.toBe(200);
     expect(messages).toHaveLength(4);
 });
+
+test('private pilot has no public form and sends only the two allowed messages, never notifying lead mentors', async () => {
+    await seedNoticeTargets();
+    await db.exec(`update meals_private.mail_budget set quota_mode='private-allocation',manual_hard_cap_verified=true,
+        daily_limit=4,reserved_daily=25,reserved_monthly=100,notification_daily_allowance=8,
+        quota_approved_until=clock_timestamp()+interval '20 minutes',
+        manual_snapshot=jsonb_build_object('fetchedAt',clock_timestamp(),'dailyUsed',20,'monthlyUsed',160,
+        'dailyLimit',100,'monthlyLimit',3000,'dailyResetsAt',clock_timestamp()+interval '1 hour',
+        'monthlyResetsAt',clock_timestamp()+interval '1 day')`);
+    const now=Date.now();
+    const inbox:Array<{to:string[];text:string}>=[];
+    const fake=new ResendMealMailer({enabled:true,apiKey:'synthetic',from:'Team <team@example.invalid>',fetcher:async (url,init)=>{
+        expect(url).toBe('https://api.resend.com/emails');
+        inbox.push(JSON.parse(String(init?.body))); return Response.json({id:'test-'+inbox.length});
+    }});
+    gateway=makeGateway({mailer:fake,usePrivateAllocation:true,enableConfirmations:true,
+        envelopeKey:Buffer.from(Array.from({length:32},(_,i)=>i+1)).toString('base64'),
+        pilot:{mealId:meal.id,slotId:slot(),recipient:'adult@example.invalid',expiresAt:now+60000,
+            authorizeStart:request=>Promise.resolve(request.headers.get('authorization')==='Bearer synthetic-operator')}});
+    const operator={headers:{Authorization:'Bearer synthetic-operator'}};
+    expect((await call({operation:'list'})).status).toBe(404);
+    expect((await call({operation:'manager'},{manager:true})).status).toBe(404);
+    expect((await call({operation:'claim'})).status).toBe(403);
+    expect((await call({operation:'claim',email:'other@example.invalid'},operator)).status).toBe(400);
+    expect((await call({operation:'claim'},operator)).body.email_status).toBe('sent');
+    expect((await call({operation:'claim'},operator)).status).toBe(200);
+    const token=inbox[0].text.match(/#verify=(m1_[a-f0-9]{64})/)?.[1];
+    expect(token).toBeTruthy();
+    expect((await call({operation:'verify',token})).status).toBe(200);
+    expect((await call({operation:'verify',token})).status).toBe(403);
+    expect((await gateway.dispatchPending(3)).attempted).toBe(0);
+    expect(inbox.map(m=>m.to)).toEqual([['adult@example.invalid'],['adult@example.invalid']]);
+});

@@ -12,6 +12,7 @@ export type PostgresMealGatewayOptions = {
     publicBaseUrl: string;
     mailer?: MealMailer;
     usePrivateAllocation?: boolean;
+    pilot?: { mealId: string; slotId: string; recipient: string; expiresAt: number; authorizeStart(request: Request): Promise<boolean> };
     /** Base64 32-byte wrapping key. Never sent to SQL or the public client. */
     envelopeKey?: string;
     /** Synthetic harness only: queue then exercise authenticated worker recovery. */
@@ -49,7 +50,9 @@ function receipt(hold: SqlHold): ClaimReceipt {
  * disabled mail, zero SQL mail budget, and no manager authorization. */
 export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
     const database = new PostgresMealDatabase(options.pool), mailer: MealMailer = options.mailer ?? new DisabledMealMailer();
-    const publicUrl = new URL(options.publicBaseUrl);
+    const publicUrl = new URL(options.publicBaseUrl), pilot = options.pilot;
+    if (pilot && (!options.usePrivateAllocation || !options.enableConfirmations || mailer.mode !== 'resend'))
+        throw new Error('Private pilot configuration is incomplete');
     if (!options.allowedOrigins.includes(publicUrl.origin) || publicUrl.username || publicUrl.password || publicUrl.search)
         throw new Error('Link origin must be explicitly allowlisted without credentials or query data');
     if (options.deferDelivery && mailer.mode !== 'mock') throw new Error('Deferred delivery is synthetic only');
@@ -83,6 +86,7 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
         return true;
     }
     async function dispatchPending(limit = 10): Promise<{ attempted: number }> {
+        if (pilot) return { attempted: 0 }; // A pilot never scans the account's shared outbox.
         if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new Error('Invalid dispatch limit');
         let attempted = 0;
         for (const id of await database.dueDeliveries(limit)) if (await dispatch(id)) attempted++;
@@ -107,9 +111,17 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
 
     async function operation(body: Record<string, unknown>, request: Request, ip: string): Promise<unknown> {
         const op = text(body.operation, 'operation', 30);
+        if (pilot && (Date.now() >= pilot.expiresAt || !['claim','verify','inspect','cancel'].includes(op)))
+            fail(404, 'not_found', 'This private test does not accept that request.');
         if (op === 'list') { fields(body, ['operation']); return database.list(); }
         if (op === 'claim') {
-            const input = claimInput(body);
+            let input: ReturnType<typeof claimInput>;
+            if (pilot) {
+                fields(body, ['operation']);
+                if (!await pilot.authorizeStart(request)) fail(403, 'pilot_required', 'Only the test operator can start this signup.');
+                input = claimInput({ ...body, meal_id: pilot.mealId, slot_id: pilot.slotId, quantity: 2, whole_meal: false,
+                    name: 'Private test volunteer', email: pilot.recipient, idempotency_key: 'private-saturday-lunch-pilot', website: '' });
+            } else input = claimInput(body);
             input.meal_id = uuid(input.meal_id, 'meal'); if (input.slot_id) input.slot_id = uuid(input.slot_id, 'item');
             if (input.website) return { status: 'pending_verification', message: RECEIPT_MESSAGE, email_status: mailer.mode === 'disabled' ? 'unavailable' : 'queued', hold_expires_at: null } satisfies ClaimReceipt;
             if (mailer.mode === 'disabled') fail(503, 'mail_unavailable', 'Meal verification is not enabled yet. Please contact the coordinator.');
@@ -133,7 +145,7 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
             const accepted = await database.createHold(input, hashes, prepared, currentUsage);
             // A repeated identical request may recover its own due delivery, but
             // cannot change the envelope, mint a replacement, or drain other mail.
-            if (accepted.outbox_id && !options.deferDelivery) await dispatch(accepted.outbox_id, currentUsage);
+            if (accepted.outbox_id && !options.deferDelivery && (!pilot || !accepted.replayed)) await dispatch(accepted.outbox_id, currentUsage);
             return receipt(await database.createHold(input, hashes, prepared, currentUsage));
         }
         if (['verify', 'inspect', 'edit', 'cancel'].includes(op)) {
@@ -141,11 +153,22 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
             if (typeof body.token !== 'string' || !/^m1_[a-f0-9]{64}$/.test(body.token)) linkError();
             if (op === 'verify') {
                 const access = randomToken();
+                let pilotNotices: ConfirmationDelivery[] = [];
                 const claim = await database.verify(await digestBytes(`verify:${body.token}`), await digestBytes(`access:${access}`),
-                    options.enableConfirmations ? prepareConfirmations : undefined);
+                    pilot ? async (privateClaim, targets) => {
+                        pilotNotices = await prepareConfirmations(privateClaim, targets.filter(target => target.key === 'volunteer' && target.email === pilot.recipient));
+                        if (pilotNotices.length !== 1) throw new Error('Pilot recipient did not match');
+                        return pilotNotices;
+                    } : options.enableConfirmations ? prepareConfirmations : undefined, pilot?.mealId);
+                for (const notice of pilotNotices) await dispatch(notice.id);
                 return { access_token: access, claim };
             }
             const hashes: [Uint8Array, Uint8Array] = [await digestBytes(`access:${body.token}`), await digestBytes(`manage:${body.token}`)];
+            if (pilot) {
+                const preview = await database.inspect(hashes);
+                if (preview.meal.id !== pilot.mealId) linkError();
+                if (op === 'inspect') return preview;
+            }
             if (op === 'inspect') return database.inspect(hashes);
             const version = integer(body.version, 'version', 1, 1e9);
             if (op === 'cancel') return database.change(hashes, version, null, true);

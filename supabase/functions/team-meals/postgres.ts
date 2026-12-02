@@ -116,11 +116,12 @@ export class PostgresMealDatabase {
             [input.meal_id, input.slot_id, input.whole_meal, input.quantity, input.name, input.email, hashes.request, hashes.verify, hashes.manage, hashes.ip, delivery.claim_id, delivery.id, delivery.envelope, usage ? JSON.stringify(usage) : null]);
     }
     verify(verifyHash: Uint8Array, accessHash: Uint8Array,
-        prepare?: (claim: PrivateClaim, targets: ConfirmationTarget[]) => Promise<ConfirmationDelivery[]>): Promise<PrivateClaim> {
+        prepare?: (claim: PrivateClaim, targets: ConfirmationTarget[]) => Promise<ConfirmationDelivery[]>, pilotMealId?: string): Promise<PrivateClaim> {
         return this.transaction(null, async connection => {
             const verified = await connection.query<{ result: PrivateClaim }>('select meals_private.verify($1::bytea,$2::bytea) as result', [verifyHash, accessHash]);
             const claim = verified.rows[0]?.result;
             if (!claim) throw new Error('Unexpected meal SQL result');
+            if (pilotMealId && claim.meal.id !== pilotMealId) throw new GatewayError(403, 'invalid_link', 'This signup link is not valid.');
             if (prepare) {
                 const targets = await connection.query<{ result: ConfirmationTarget[] }>('select meals_private.confirmation_targets($1::uuid) as result', [claim.id]);
                 for (const notice of await prepare(claim, targets.rows[0].result)) {

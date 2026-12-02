@@ -179,16 +179,28 @@ export async function createMealRuntime(dependencies: MealRuntimeDependencies): 
         if (quotaMode === 'private-allocation' && (local || mailer.mode !== 'resend')) return reject();
         const dispatchEnabled = env.get('MEALS_DISPATCH_ENABLED') === 'true';
         const enableConfirmations = env.get('MEALS_CONFIRMATIONS_ENABLED') === 'true';
-        if (enableConfirmations && (!dispatchEnabled || mailer.mode === 'disabled')) return reject();
-        const workerSecret = dispatchEnabled ? required(env, 'MEALS_WORKER_SECRET') : '';
-        if (dispatchEnabled && (mailer.mode === 'disabled' || !/^[A-Za-z0-9._~-]{32,512}$/.test(workerSecret))) return reject();
+        const pilotEnabled = env.get('MEALS_PILOT_ENABLED') === 'true';
+        const workerSecret = (dispatchEnabled || pilotEnabled) ? required(env, 'MEALS_WORKER_SECRET') : '';
+        if ((dispatchEnabled || pilotEnabled) && (mailer.mode === 'disabled' || !/^[A-Za-z0-9._~-]{32,512}$/.test(workerSecret))) return reject();
+        const pilot = pilotEnabled ? {
+            recipient: required(env, 'MEALS_PILOT_RECIPIENT'),
+            mealId: required(env, 'MEALS_PILOT_MEAL_ID'), slotId: required(env, 'MEALS_PILOT_SLOT_ID'),
+            expiresAt: Date.parse(required(env, 'MEALS_PILOT_EXPIRES_AT')),
+            authorizeStart: (request: Request) => matchesSecret(request, workerSecret),
+        } : undefined;
+        const id = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+        if (pilot && (local || dispatchEnabled || quotaMode !== 'private-allocation' || !enableConfirmations ||
+            !id.test(pilot.mealId) || !id.test(pilot.slotId) || pilot.recipient !== pilot.recipient.toLowerCase() ||
+            !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(pilot.recipient) ||
+            !Number.isFinite(pilot.expiresAt) || pilot.expiresAt <= Date.now() || pilot.expiresAt > Date.now() + 7200000)) return reject();
+        if (enableConfirmations && ((!dispatchEnabled && !pilot) || mailer.mode === 'disabled')) return reject();
         phase = 'pool';
         const pool = await dependencies.createPool({ connectionString: databaseUrl.toString(), max: 2, connectionTimeoutMillis: 5000,
             idleTimeoutMillis: 10000, statement_timeout: 8000, query_timeout: 10000,
             ssl: local ? false : { rejectUnauthorized: true, ...(env.get('MEALS_DATABASE_CA') ? { ca: env.get('MEALS_DATABASE_CA') } : {}) },
         });
         phase = 'gateway';
-        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, enableConfirmations, usePrivateAllocation: quotaMode === 'private-allocation', deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
+        const gateway = createPostgresMealGateway({ pool, allowedOrigins: origins, publicBaseUrl: page.toString(), mailer, envelopeKey, enableConfirmations, pilot, usePrivateAllocation: quotaMode === 'private-allocation', deferDelivery: local && env.get('MEALS_LOCAL_DEFER_DELIVERY') === 'true', authorizeManager: verify });
         phase = 'ready'; diagnostic('enabled');
         return { state: 'enabled', async handle(request) {
             const url = new URL(request.url);
