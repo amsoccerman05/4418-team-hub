@@ -24,6 +24,7 @@ async function fixture(page: Page) {
       if (body.error) throw Object.assign(new Error(body.error.message), body.error);
       return body.result;
     };
+    export const mealServiceConfigured = true;
     export const mealApi = { manager: signal => call('manager', null, signal), saveMeal: meal => call('save', meal), cancelClaim: claim => call('cancel', claim) };
   ` }));
   await page.route('**/rest/v1/**', route => {
