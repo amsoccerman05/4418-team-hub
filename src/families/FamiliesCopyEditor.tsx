@@ -4,12 +4,12 @@ import './families-copy-editor.css';
 
 const fields = [
   ['title', 'Page title', 'Family schedule'],
-  ['intro', 'Opening text', 'Meetings, competition dates, and where we could use a hand.'],
+  ['intro', 'Opening text', 'Meeting times, competition dates, and volunteer signups.'],
   ['offseason', 'Offseason meetings', 'Tuesdays, 6–9 p.m.'],
   ['season', 'Competition-season meetings', 'Mon, Tue, Thu, Fri: 5:30–9 p.m.\nSat: 9 a.m.–4 p.m.'],
   ['pickup', 'Pick-up and drop-off', 'STEM School Highlands Ranch, lab entrance.'],
-  ['volunteer', 'Meeting volunteer note', 'Meetings: be another adult in the room.'],
-  ['meals', 'Meal volunteer intro', 'Pick what you can help with and email the team. We’ll confirm the date and what to bring.'],
+  ['volunteer', 'Meeting volunteer note', 'Meetings: We need another adult in the room.'],
+  ['meals', 'Meal volunteer intro', 'Sign up online for Saturday lunches. For Heartland or Denver meals, email us using the links below.'],
 ] as const;
 type Key = typeof fields[number][0];
 type Texts = Record<Key, string>;
