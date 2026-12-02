@@ -5,3 +5,10 @@
 .families-copy-editor button { padding: .55rem .85rem; margin: .2rem .5rem .2rem 0; }
 .families-copy-preview dt { font-weight: 600; }
 .families-copy-preview dd { margin: 0 0 .75rem; white-space: pre-line; overflow-wrap: anywhere; }
+
+.families-notice-editor { border: 1px solid #a1aeb9; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+.families-notice-editor h2 { margin-top: 0; }
+.families-notice-editor fieldset { border: 0; margin: 0; padding: 0; }
+.families-notice-editor input { min-width: 0; }
+.families-notice-text { white-space: pre-line; overflow-wrap: anywhere; }
+.families-notice-editor button { min-height: 44px; }

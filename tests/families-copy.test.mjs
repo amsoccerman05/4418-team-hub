@@ -73,3 +73,84 @@ test('database exposes only published text and allows only active Mentor writes'
     assert.deepEqual(await read(), { revision: 2, texts:{...texts, title:'Updated title'} });
   } finally { await db.close(); }
 });
+
+test('a public notice is plain text and disappears at the expiration time without reloading', async () => {
+  const { showScheduleNotice } = await import('../public/families/family-copy.mjs');
+  const section = { hidden: true };
+  const text = { textContent: '' };
+  const now = () => Date.parse('2026-12-02T18:00:00Z');
+  const early = { message: 'Old', expires_at: '2026-12-02T18:00:00Z' };
+  showScheduleNotice(early, section, text, now);
+  assert.equal(section.hidden, true);
+  let expire;
+  const message = '<strong>No meeting tonight.</strong>';
+  showScheduleNotice({ message, expires_at: '2026-12-02T18:01:00Z' }, section, text, now, (callback, delay) => {
+    assert.equal(delay, 60000);
+    expire = callback;
+  });
+  assert.equal(section.hidden, false);
+  assert.equal(text.textContent, message);
+  expire();
+  assert.equal(section.hidden, true);
+  assert.equal(text.textContent, '');
+});
+
+test('notice writes are revision-guarded and limited to active mentors; public reads never return expired text', async () => {
+  const db = new PGlite();
+  const id = n => '00000000-0000-4000-8000-00000000000' + n;
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create schema auth; grant usage on schema auth to authenticated;
+      create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid', true), '')::uuid$$;
+      create table public.profiles(id uuid primary key, role text, active boolean);
+      insert into public.profiles values
+      ('${id(1)}','mentor',true), ('${id(2)}','mentor',false), ('${id(3)}','student',true),
+      ('${id(4)}','project_lead',true), ('${id(5)}','admin_lead',true);`);
+    for (const name of ['20261201203900_families_copy.sql','20261202063623_families_schedule_notice.sql']) {
+      await db.exec(readFileSync(new URL('../supabase/migrations/' + name, import.meta.url), 'utf8'));
+    }
+    const role = async who => {
+      await db.exec('reset role');
+      await db.query("select set_config('test.uid',$1,false)", [who ? id(who) : '']);
+      if (who !== undefined) await db.exec('set role ' + (who ? 'authenticated' : 'anon'));
+    };
+    const write = async (revision, message, expiry) => (await db.query('select public.families_set_notice($1,$2,$3) as result', [revision,message,expiry])).rows[0].result;
+    const read = async () => (await db.query('select public.families_read_copy() as result')).rows[0].result;
+    const future = new Date(Date.now() + 3600000).toISOString();
+    await role(0);
+    assert.deepEqual(await read(), { revision: 0, texts: {} });
+    await assert.rejects(write(0,'Canceled',future), /permission denied/);
+    await assert.rejects(db.query('select * from families_private.notice'), /permission denied/);
+    for (const n of [2,3,4,5]) {
+      await role(n);
+      await assert.rejects(write(0,'Canceled',future), /Mentor access required/);
+      await assert.rejects(db.query('select * from families_private.notice'), /permission denied/);
+    }
+    await role(1);
+    await assert.rejects(write(0,'Canceled',null), /Invalid Families/);
+    await assert.rejects(write(0,null,future), /Invalid Families/);
+    await assert.rejects(write(0,'\n\t',future), /Invalid Families/);
+    await assert.rejects(write(0,'x'.repeat(301),future), /Invalid Families/);
+    await assert.rejects(write(0,'Canceled','2000-01-01T00:00:00Z'), /Invalid Families/);
+    await assert.rejects(write(0,'Canceled','infinity'), /Invalid Families/);
+    await db.query('select public.families_publish_copy(0,$1::jsonb)', [JSON.stringify(texts)]);
+    assert.deepEqual(await write(0,'Canceled',future), { notice_revision: 1 });
+    await assert.rejects(write(0,'Older draft',future), /reload before publishing/);
+    await role(0);
+    const published = await read();
+    assert.deepEqual(Object.keys(published).sort(), ['notice','notice_revision','revision','texts']);
+    assert.deepEqual(Object.keys(published.notice).sort(), ['expires_at','message']);
+    assert.equal(published.notice.message, 'Canceled');
+    assert.equal(new Date(published.notice.expires_at).toISOString(), future);
+    assert.deepEqual(published.texts, texts);
+    await role();
+    await db.exec("update families_private.notice set expires_at=clock_timestamp() - interval '1 second'");
+    await role(0);
+    assert.deepEqual(await read(), { revision: 1, texts, notice_revision: 1 });
+    await role(1);
+    assert.deepEqual(await write(1, 'Use the lab entrance', future), { notice_revision: 2 });
+    assert.deepEqual(await write(2, null, null), { notice_revision: 3 });
+    await role(0);
+    assert.deepEqual(await read(), { revision: 1, texts, notice_revision: 3 });
+  } finally { await db.close(); }
+});
