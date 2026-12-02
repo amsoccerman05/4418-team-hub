@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../attendance/service';
+import { FamiliesNoticeEditor, type ScheduleNotice } from './FamiliesNoticeEditor';
 import './families-copy-editor.css';
 
 const fields = [
@@ -13,13 +14,14 @@ const fields = [
 ] as const;
 type Key = typeof fields[number][0];
 type Texts = Record<Key, string>;
-type Snapshot = { revision: number; texts: Partial<Texts> };
+type Snapshot = { revision: number; texts: Partial<Texts>; notice_revision?: number; notice?: ScheduleNotice };
 const defaults = Object.fromEntries(fields.map(([key, , value]) => [key, value])) as Texts;
 
 export function FamiliesCopyEditor({ userId }: { userId: string }) {
   const [state, setState] = useState<'loading' | 'ready' | 'denied' | 'error'>('loading');
   const [reload, setReload] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [notice, setNotice] = useState<{revision: number; value: ScheduleNotice | null}>({revision: 0, value: null});
   const [saved, setSaved] = useState(defaults);
   const [text, setText] = useState(defaults);
   const [preview, setPreview] = useState(false);
@@ -46,6 +48,7 @@ export function FamiliesCopyEditor({ userId }: { userId: string }) {
         if (response.error || !data || !Number.isInteger(data.revision)) { setState('error'); return; }
         const current = { ...defaults, ...data.texts };
         setSaved(current); setText(current); setRevision(data.revision);
+        setNotice({ revision: data.notice_revision ?? 0, value: data.notice ?? null });
         resetState(); setState('ready');
       } catch { if (!controller.signal.aborted) setState('error'); }
     })();
@@ -84,6 +87,7 @@ export function FamiliesCopyEditor({ userId }: { userId: string }) {
     {state === 'denied' && <p role="alert">An active Mentor account is required to publish Families page text.</p>}
     {state === 'error' && <p role="alert">Couldn’t load the editor. <button type="button" onClick={() => setReload(n => n + 1)}>Try again</button></p>}
     {state === 'ready' && <>
+      <FamiliesNoticeEditor initial={notice} onDenied={() => setState('denied')} onReload={() => setReload(n => n + 1)} />
       <form onSubmit={event => { event.preventDefault(); setPreview(true); setMessage(''); }}>
         <fieldset disabled={busy || preview}>
           <legend>Page wording</legend>

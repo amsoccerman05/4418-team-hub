@@ -39,3 +39,6 @@ footer{display:flex;gap:1rem;justify-content:space-between;color:#42576e;padding
 @media(max-width:650px){.two{display:block}.intro{margin-top:1.6rem}.spotlight{min-height:0}.bar>a:last-child{font-size:.85rem}footer{flex-wrap:wrap}}
 
 [data-family-copy] { white-space: pre-line; overflow-wrap: anywhere; }
+
+.schedule-notice { background: #fff4d4; color: #342400; border-color: #bf921a; border-inline-start: 5px solid #935d00; }
+.schedule-notice p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
