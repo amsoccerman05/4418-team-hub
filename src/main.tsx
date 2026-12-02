@@ -1,3 +1,4 @@
+import {MealManager} from './meals/MealManager';
 import {FamiliesCopyEditor} from './families/FamiliesCopyEditor';
 import {InventoryLocationReturn} from './inventory-return';
 import {NotificationProvider,NotificationBell,Notifications} from './notifications/Notifications';
@@ -24,6 +25,7 @@ function App() {
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
+  const meals = route === "#meals";
   const familyCopy = route === "#families-editor";
   const events = route === "#events" || route.startsWith("#events/");
   const planning = route === '#planning' || route.startsWith('#planning/');
@@ -40,12 +42,13 @@ function App() {
       <a className="skip-link" href="#main" onClick={event => {event.preventDefault();document.getElementById("main")?.focus();}}>
         Skip to content
       </a>
-      <SuiteHeader app={planning?'Planning':workspace?'Attendance':'Team Hub'} context={familyCopy?'Families page':fabrication?'Fabrication':events?'Events':notifications?'Notifications':planning?({'plan':'Season Plan','goals':'Season Goals','reviews':'Sprint Review','boards':'Boards','my-work':'My Work'}[route.split('/')[1]]||'Dashboard'):management?'Team Management':outreach?'Sponsor & Outreach':announcements?'Announcements':workspace?'Attendance':'My 4418'} notifications={!planning?<NotificationBell/>:undefined} name={auth.name} onSignOut={auth.signOut} busy={auth.busy}/>
+      <SuiteHeader app={planning?'Planning':workspace?'Attendance':'Team Hub'} context={meals?'Saturday lunches':familyCopy?'Families page':fabrication?'Fabrication':events?'Events':notifications?'Notifications':planning?({'plan':'Season Plan','goals':'Season Goals','reviews':'Sprint Review','boards':'Boards','my-work':'My Work'}[route.split('/')[1]]||'Dashboard'):management?'Team Management':outreach?'Sponsor & Outreach':announcements?'Announcements':workspace?'Attendance':'My 4418'} notifications={!planning?<NotificationBell/>:undefined} name={auth.name} onSignOut={auth.signOut} busy={auth.busy}/>
 
       <div className={`hub-shell${planning?' planning-shell':''}`}>{planning?<PlanningNav route={route}/>:<HubNav route={route}/>}<main id="main" tabIndex={-1}>
         {auth.error&&<p role="alert">{auth.error}</p>}
         <InventoryLocationReturn/>
-        {auth.signed && !workspace && !management && !outreach && !fabrication && !planning && !notifications && !events && !familyCopy && <My4418 management={announcements} />}
+        {auth.signed && !workspace && !management && !outreach && !fabrication && !planning && !notifications && !events && !familyCopy && !meals && <My4418 management={announcements} />}
+        {meals && <MealManager />}
         {familyCopy && auth.userId && <FamiliesCopyEditor key={auth.userId} userId={auth.userId} />}
         {events&&<EventOverview route={route}/>}
         {notifications&&<Notifications/>}

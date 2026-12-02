@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   return {
   build: {
     rollupOptions: {
-      input: { main: "index.html", "suite-auth": "suite-auth.html", event: "event.html" },
+      input: { main: "index.html", "suite-auth": "suite-auth.html", event: "event.html", meals: "meals.html" },
     },
   },
   plugins: [react(), {
