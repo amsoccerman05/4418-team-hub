@@ -54,6 +54,8 @@ test.beforeEach(async () => {
     insert into profiles values('${id(1)}','mentor',true),('${id(2)}','admin',true),('${id(3)}','lead',true),('${id(4)}','student',true),('${id(5)}','mentor',false),('${id(6)}','readonly',true);`);
   await db.exec(readFileSync('supabase/drafts/saturday-meals.sql','utf8'));
   await db.exec(readFileSync('supabase/drafts/saturday-meals-private-allocation.sql','utf8'));
+  await db.exec(readFileSync('supabase/drafts/saturday-meals-reserved-sending.sql','utf8'));
+  await db.exec(readFileSync('supabase/drafts/saturday-meals-retention.sql','utf8'));
   await db.exec(syntheticMailApproval(50)); // Explicit synthetic test budget; draft defaults to zero.
   await as(1);meal=await save(draft());
   mainSlot=meal.slots.find((s:any)=>s.category==='main').id;drinkSlot=meal.slots.find((s:any)=>s.category==='drink').id;
@@ -310,4 +312,36 @@ test('allocation refuses stale snapshots, unknown caps, unverified hard caps, lo
   await raw("insert into public.team_notifications select 'email','pending',null from generate_series(1,9)");
   await expect(hold('denied',{quotaEvidence:allocation})).rejects.toThrow(/budget reached/);
   expect((await raw('select count(*)::int n from meals_private.outbox'))[0].n).toBe(0);
+});
+
+test('ongoing sending cap protects four-message signups, resets bounded counters and cannot be activated by fallback',async()=>{
+  const reserved=JSON.stringify({useReservedSending:true});
+  await raw("create table public.team_notifications(channel text,status text,first_attempt_at timestamptz)");
+  await expect(hold('inactive',{quotaEvidence:reserved})).rejects.toThrow(/budget reached/);
+  await raw(`update meals_private.mail_budget set quota_mode='reserved-sending',manual_hard_cap_verified=true,
+     quota_approved_until=clock_timestamp()+interval '30 days',daily_limit=4`);
+  await expect(hold('no-marker')).rejects.toThrow(/budget reached/);
+  await raw("insert into public.team_notifications select 'email','pending',null from generate_series(1,75)");
+  await expect(hold('busy',{quotaEvidence:reserved})).rejects.toThrow(/budget reached/);
+  await raw('truncate public.team_notifications');
+  const first=await hold('one',{quotaEvidence:reserved});
+  expect(await beginDelivery(first.outbox_id,reserved)).not.toBeNull();
+  await finishDelivery(first.outbox_id,'sent');
+  await expect(hold('two',{quotaEvidence:reserved,email:'other@example.invalid'})).rejects.toThrow(/budget reached/);
+  expect((await raw('select attempts_used,monthly_attempts from meals_private.mail_budget'))[0]).toEqual({attempts_used:1,monthly_attempts:1});
+  await raw("update meals_private.mail_budget set daily_limit=16,monthly_attempts=128");
+  await expect(hold('three',{quotaEvidence:reserved})).rejects.toThrow(/budget reached/);
+});
+test('retention removes old volunteer contacts, claims and links from old dates without changing current dates',async()=>{
+  const first=await hold('old');
+  expect(await beginDelivery(first.outbox_id)).not.toBeNull();
+  await finishDelivery(first.outbox_id,'sent');
+  await verify('old');
+  expect((await raw('select meals_private.purge_old_volunteers() n'))[0].n).toBe(0);
+  await raw("update meals_private.meals set service_at=clock_timestamp()-interval '40 days'");
+  await raw("update meals_private.claims set updated_at=clock_timestamp()-interval '40 days'");
+  await raw("update meals_private.tokens set created_at=clock_timestamp()-interval '42 days',expires_at=clock_timestamp()-interval '40 days'");
+  expect((await raw('select meals_private.purge_old_volunteers() n'))[0].n).toBe(1);
+  expect((await raw('select count(*)::integer n from meals_private.parent_contacts'))[0].n).toBe(0);
+  expect((await raw('select count(*)::integer n from meals_private.meals'))[0].n).toBe(1);
 });

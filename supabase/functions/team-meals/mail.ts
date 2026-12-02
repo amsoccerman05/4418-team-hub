@@ -32,7 +32,7 @@ export type ProviderUsage = {
 };
 /** Synthetic-only allowance, never a production usage fallback. */
 // A marker is never treated as numeric usage. Only SQL can select an approved snapshot.
-export type MealQuotaEvidence = ProviderUsage | { usePrivateAllocation: true };
+export type MealQuotaEvidence = ProviderUsage | { usePrivateAllocation: true } | { useReservedSending: true };
 export function mockProviderUsage(): ProviderUsage {
     return { dailyUsed: 0, dailyLimit: 10000, monthlyUsed: 0, monthlyLimit: 100000,
         fetchedAt: new Date().toISOString(), dailyResetsAt: new Date(Date.now() + 86400000).toISOString(), monthlyResetsAt: new Date(Date.now() + 32 * 86400000).toISOString() };

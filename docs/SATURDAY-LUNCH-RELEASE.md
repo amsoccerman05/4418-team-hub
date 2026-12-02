@@ -61,3 +61,9 @@ preloaded. Meet all of these conditions before using it:
   inbox validation. Identify the intended test recipients and what they will
   receive before any additional real send. Agree on contact retention and a
   sustainable quota plan before opening it to families.
+
+## Intended Team Hub production launch
+- The real signup lives at `https://team.frc4418.org/meals.html` with no parent login. Only active mentors can use the manager route. No dates are seeded.
+- Use the current provider key unchanged in explicitly selected `reserved-sending` mode only with verified hard limits and overages off. It does not pretend to know provider usage. It caps meal attempts to 16/day and 128/month, reserves space for four-message signups, and pauses whenever the team notification queue plus observed attempts nears its guardrails. Out-of-band senders can still exhaust the provider; stop or recheck if they grow materially. Production qualification expires within 90 days; review usage and the account settings before renewing. No payments are enabled.
+- Remove individual signup data 30 days after both meal service and final activity, provided no live link or encrypted message still needs the data. Keep meal dates and slots. Schedule the bounded purge only after its safeguards pass.
+- Verify the protected retry job, no pilot data or configuration, signed-out private links and Mentor-only privileges, then deploy the Families page link. Keep the existing contact and competition meal links.

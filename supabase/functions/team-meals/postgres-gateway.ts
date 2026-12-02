@@ -12,6 +12,7 @@ export type PostgresMealGatewayOptions = {
     publicBaseUrl: string;
     mailer?: MealMailer;
     usePrivateAllocation?: boolean;
+    useReservedSending?: boolean;
     pilot?: { mealId: string; slotId: string; recipient: string; expiresAt: number; authorizeStart(request: Request): Promise<boolean> };
     /** Base64 32-byte wrapping key. Never sent to SQL or the public client. */
     envelopeKey?: string;
@@ -62,6 +63,7 @@ export function createPostgresMealGateway(options: PostgresMealGatewayOptions) {
     async function usage(): Promise<MealQuotaEvidence | null> {
         if (mailer.mode === 'disabled') return null;
         if (options.usePrivateAllocation && mailer.mode === 'resend') return { usePrivateAllocation: true };
+        if (options.useReservedSending && mailer.mode === 'resend') return { useReservedSending: true };
         try { return mailer.readUsage ? await mailer.readUsage() : mailer.mode === 'mock' ? mockProviderUsage() : null; }
         catch { return null; } // Unknown account usage must never be treated as zero.
     }

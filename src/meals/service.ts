@@ -9,8 +9,9 @@ export class MealApiError extends Error {
 }
 
 const demo = import.meta.env.VITE_MEALS_DEMO === 'true';
-const configured = import.meta.env.VITE_MEALS_API_URL || '';
 const approved = 'https://tuxwavmjvjfhmaddchtr.supabase.co/functions/v1/team-meals';
+const configured = import.meta.env.VITE_MEALS_API_URL || (!demo && typeof window !== 'undefined' && window.location.origin === 'https://team.frc4418.org' ? approved : '');
+export const mealServiceConfigured = Boolean(configured);
 function endpoint() {
   if (!configured) throw new MealApiError('Meal signups are not open yet. Please check with the meal coordinator.', 'not_configured');
   const url = new URL(configured);
