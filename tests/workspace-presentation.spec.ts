@@ -26,7 +26,7 @@ import type {Data} from '../src/attendance/service';
 
 function planningFixture(): Context {
  const season={id:'season',name:'Fixture season',start_date:null,end_date:null,status:'active' as const,version:1};
- return {user_id:'member',can_manage:true,season_id:season.id,seasons:[season],members:[],areas:[],groups:[],items:[],boards:[
+ return {user_id:'member',can_manage:true,can_write:true,season_id:season.id,seasons:[season],members:[],areas:[],groups:[],items:[],boards:[
   {id:'board',name:'Build team',description:'A safe fixture project',season_id:season.id,kind:'project',area_id:null,active:true,display_order:0,version:1},
   {id:'archived',name:'Archived project',description:'',season_id:season.id,kind:'project',area_id:null,active:false,display_order:1,version:1},
  ],tasks:[]};
@@ -44,13 +44,13 @@ test('Planning presentation includes Backlog and counts each active task once',(
  expect(html).toMatch(/data-status="done"[^]*?<dd>1<\/dd>/);
  expect(html).toContain('1 of 3 complete');expect(html).toContain('2 open');
  expect(html).not.toContain('Archived blocked task');expect(html).not.toContain('Archived project');
- expect(html).toContain('No overdue or blocked tasks');
+ expect(html).toContain('No blocked, overdue, or unassigned cards');
 });
 
 test('Planning attention deduplicates overdue blocked tasks and retains empty summaries',()=>{
  const data=planningFixture();data.tasks=[task('Overdue blocked','blocked',{due_date:'2000-01-01'}),task('Overdue task','todo',{due_date:'2000-01-02'})];
  const html=renderPlanning(data);
- expect(html).toContain('2 overdue · 1 blocked');
+ expect(html).toContain('2 overdue · 1 blocked · 0 unassigned');
  expect((html.match(/>Overdue blocked<\/button>/g)||[]).length).toBe(1);
  expect(html).toContain('No upcoming milestones.');
  data.tasks=[];const empty=renderPlanning(data);

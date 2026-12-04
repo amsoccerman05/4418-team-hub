@@ -127,15 +127,15 @@ async function signInFixture(page:Page){
 for(const width of [390,1440])test(`My assignments shortcut supports repeated navigation and Back/Forward at ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});await setup(page);await emptyPersonalWork(page);await page.goto('/');
  for(let n=0;n<2;n++){
-  await page.getByRole('link',{name:'My assignments',exact:true}).click();await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.goBack();await expect(page.getByRole('navigation',{name:'Start a task'})).toBeVisible();await page.goForward();await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await page.goBack();
+  await page.getByRole('link',{name:'My assignments',exact:true}).click();await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.goBack();await expect(page.getByRole('navigation',{name:'Start a task'})).toBeVisible();await page.goForward();await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);await page.goBack();
  }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 for(const width of [390,1440])test(`My assignments survives sign-in and session interruption but explicit sign-out clears it at ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});await setup(page);await emptyPersonalWork(page);await page.addInitScript(()=>localStorage.removeItem('4418-team-hub-auth'));
- await page.goto('/#planning/my-work');await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'Start a task'})).toHaveCount(0);await signInFixture(page);await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(page).toHaveURL(/#planning\/my-work$/);
+ await page.goto('/#planning/my-work');await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();await expect(page.getByRole('navigation',{name:'Start a task'})).toHaveCount(0);await signInFixture(page);await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page).toHaveURL(/#planning\/my-work$/);
  await page.evaluate(()=>{localStorage.removeItem('4418-team-hub-auth');const channel=new BroadcastChannel('4418-team-hub-auth');channel.postMessage({event:'SIGNED_OUT',session:null});channel.close();});
- await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();await expect(page).toHaveURL(/#planning\/my-work$/);await signInFixture(page);await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();await expect(page).toHaveURL(/#planning\/my-work$/);await signInFixture(page);await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.route('**/auth/v1/logout**',r=>r.fulfill({status:204}));await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();expect(new URL(page.url()).hash).toBe('');
 });

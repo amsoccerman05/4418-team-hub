@@ -316,3 +316,6 @@
 .planning-conflict-review h4{margin:0 0 8px}.planning-conflict-review dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,3fr);gap:8px;margin:0 0 12px}
 .planning-conflict-review dt{font-weight:600}.planning-conflict-review dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .planning-conflict-review .planning-toolbar{flex-wrap:wrap}
+.planning-attention-tags{display:flex;flex-wrap:wrap;gap:.35rem}
+.planning-queue-count{font-size:.9rem;color:var(--suite-muted)}
+.planning-queue-link{display:inline-flex;align-items:center;min-height:40px;font-weight:600}
