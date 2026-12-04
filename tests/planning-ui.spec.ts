@@ -343,11 +343,11 @@ for(const width of [390,1440])test(`Project Lead triages active-board cards with
  await expect(page.getByText('Archived issue',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Season settings',{exact:true})).toHaveCount(0);
  await expect(page.getByText('Board settings',{exact:true})).toHaveCount(0);
- await page.getByLabel('Reason',{exact:true}).selectOption('overdue');
+ await page.getByRole('combobox',{name:'Reason',exact:true}).selectOption('overdue');
  await expect(page.locator('.planning-queue-count')).toHaveText('1 of 2 cards needing attention');
- await page.getByLabel('Board',{exact:true}).selectOption(area);
+ await page.getByRole('combobox',{name:'Board',exact:true}).selectOption(area);
  await expect(page.getByText('No cards match these filters.')).toBeVisible();
- await page.getByLabel('Reason',{exact:true}).selectOption('unassigned');
+ await page.getByRole('combobox',{name:'Reason',exact:true}).selectOption('unassigned');
  await expect(page.getByRole('button',{name:'Label drawers',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Details for Label drawers'}).click();
  const dialog=page.getByRole('dialog',{name:'Edit task'});
@@ -374,9 +374,9 @@ test('Student My Cards filters assigned cards; team triage remains unavailable o
  await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Cut shafts',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Wired panel',exact:true})).toHaveCount(0);
- await page.getByLabel('Show',{exact:true}).selectOption('done');
+ await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('done');
  await expect(page.getByRole('button',{name:'Wired panel',exact:true})).toBeVisible();
- await page.getByLabel('Board',{exact:true}).selectOption(c.boards[1].id);
+ await page.getByRole('combobox',{name:'Board',exact:true}).selectOption(c.boards[1].id);
  await page.getByRole('searchbox',{name:'Search cards'}).fill('missing');
  await expect(page.getByText('No cards match these filters.')).toBeVisible();
  await page.goto('/#planning/attention');
