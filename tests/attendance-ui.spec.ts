@@ -2134,7 +2134,12 @@ test("attendance data requires an active eligible role and same-user server perm
 for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
   test(`attendance data is read-only and usable for ${role} at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
-    const { calls } = await mock(page, role, { configure: seedAttendanceData });
+    const { calls } = await mock(page, role, { configure: data => {
+      seedAttendanceData(data);
+      // Give adjacent meetings distinct start times on the same Mountain date.
+      data.meetings.find(m => m.id === "completed")!.starts_at = "2026-09-10T01:00:00Z";
+      data.meetings.find(m => m.id === "absent")!.starts_at = "2026-09-10T00:30:00Z";
+    } });
     await page.goto("/#attendance/data");
     await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
     const chart = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Required attendance by week" }) });
