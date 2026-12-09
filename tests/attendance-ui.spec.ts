@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { summary, strikeAction, meetingState, attendanceDuration, checkInControls, noticeTiming, type Data } from "../src/attendance/service";
+import { buildAttendanceData, canSeeAttendanceData, mountainDate, rate } from "../src/attendance/dataDashboard";
 const student = "00000000-0000-0000-0000-000000000001";
 const lead = "00000000-0000-0000-0000-000000000003";
 function fixture(): Data {
@@ -2067,3 +2068,97 @@ for (const width of [390, 1440]) test(`proposed attendance policy terminology an
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/attendance-policy-${width}.png`,fullPage:true});
 });
+
+function seedAttendanceData(data: Data) {
+  const baseMeeting = data.meetings[0], baseRow = data.attendance[0], baseRoster = data.snapshots[0];
+  data.meetings = [];
+  data.attendance = [];
+  data.snapshots = [];
+  const add = (id: string, status: string, required: boolean, physical: string, review: string, checkedIn = false, checkedOut = false) => {
+    data.meetings.push({ ...baseMeeting, id, title: "Synthetic " + id, status, starts_at: "2026-09-10T00:00:00Z", ends_at: "2026-09-10T03:00:00Z" });
+    data.snapshots.push({ ...baseRoster, meeting_id: id, required });
+    if (physical) data.attendance.push({ ...baseRow, id, meeting_id: id, physical_status: physical, review_status: review,
+      checked_in_at: checkedIn ? "2026-09-10T00:15:00Z" : null,
+      left_at: checkedOut ? "2026-09-10T03:15:00Z" : null,
+      notice_reason: "Synthetic private request narrative", review_reason: "Synthetic private review narrative" });
+  };
+  add("completed", "finalized", true, "late", "none", true, true);
+  add("absent", "finalized", true, "absent", "denied");
+  add("excused", "finalized", true, "absent", "excused");
+  add("pending", "finalized", true, "absent", "pending");
+  add("optional", "finalized", false, "present", "not_required", true, true);
+  add("unfinished", "closed", true, "present", "none", true);
+  add("missing", "finalized", true, "", "none");
+  add("unresolved", "finalized", true, "pending", "none");
+  add("outreach", "finalized", true, "present", "none", true, true);
+  data.meetings.find(m => m.id === "outreach")!.meeting_type = "stem_outreach";
+  data.strikes = [null, "2026-09-11T00:00:00Z"].map((rescinded_at, n) => ({
+    id: "s" + n, attendance_id: "absent", meeting_id: "absent", student_id: student,
+    category: "absence", quantity: n + 1, explanation: "Synthetic private notice narrative",
+    assigned_by: lead, assigned_at: "2026-09-10T17:00:00Z", rescinded_at, rescind_reason: "",
+  }));
+}
+
+test("attendance data counts only finalized resolved required records and real checkout pairs", () => {
+  const data = fixture();
+  seedAttendanceData(data);
+  const out = buildAttendanceData(data, { from: "2026-09-09", to: "2026-09-09", meetingType: "all" }, Date.parse("2026-09-10T17:10:00Z"));
+  expect(mountainDate("2026-09-10T00:00:00Z")).toBe("2026-09-09");
+  expect(mountainDate("2027-03-14T06:59:00Z")).toBe("2027-03-13");
+  expect(mountainDate("2027-03-15T06:00:00Z")).toBe("2027-03-15");
+  expect(rate(out.overall)).toBe(50);
+  expect(out.overall).toEqual({ attended: 1, absent: 1, excused: 1, optionalVisits: 1, late: 1, early: 0,
+    minutes: 360, requests: 1, missingCheckout: 1, incomplete: 2, activeNotices: 1, rescindedNotices: 2 });
+  expect(out.unfinished).toBe(1);
+  expect(out.finalized).toBe(7);
+  expect(out.weekly[0].week).toBe("2026-09-07");
+  expect(out.members[0].totals).toEqual(out.overall);
+  expect(out.members[0].details.find(r => r.meeting.id === "missing")?.outcome).toBe("Missing record");
+  expect(buildAttendanceData(data,{from:"",to:"",meetingType:"stem_outreach"},0).meetings).toHaveLength(1);
+  expect(buildAttendanceData(data,{from:"2026-09-10",to:"",meetingType:"all"},0).meetings).toHaveLength(0);
+  expect(buildAttendanceData(data,{from:"",to:"",meetingType:"all"},Date.parse("2026-09-10T03:29:59Z")).overall.missingCheckout).toBe(0);
+});
+
+test("attendance data requires an active eligible role and same-user server permission", () => {
+  const data = fixture(), profile = { id: lead, display_name: "Test", role: "mentor", active: true };
+  expect(canSeeAttendanceData(profile,data)).toBe(false);
+  data.policy = { user_id:lead,can_read_team:true,can_review:false,can_manage_meetings:false,strike_year_start:null,people:[],warnings:[] };
+  for(const role of ["mentor", "admin_lead", "admin"]) expect(canSeeAttendanceData({...profile,role},data)).toBe(true);
+  for(const role of ["student", "project_lead", "lead"]) expect(canSeeAttendanceData({...profile,role},data)).toBe(false);
+  expect(canSeeAttendanceData({...profile,active:false},data)).toBe(false);
+  expect(canSeeAttendanceData({...profile,id:student},data)).toBe(false);
+  data.policy.can_read_team = false;
+  expect(canSeeAttendanceData(profile,data)).toBe(false);
+});
+
+for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
+  test(`attendance data is read-only and usable for ${role} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    const { calls } = await mock(page, role, { configure: seedAttendanceData });
+    await page.goto("/#attendance/data");
+    await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toContainText("50%");
+    await page.getByRole("button", { name: "By member", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Find a member" }).fill("Alex");
+    await page.getByRole("button", { name: "Alex Student", exact: true }).click();
+    const detail = page.getByRole("table", { name: "Member meeting detail" });
+    await expect(detail.getByRole("row").filter({ hasText: "Synthetic optional" })).toContainText("Optional");
+    await expect(detail.getByRole("row").filter({ hasText: "Synthetic missing" })).toContainText("Missing record");
+    await expect(page.getByText(/Synthetic private .* narrative/i)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("stem_outreach");
+    await expect(page.getByRole("table", { name: "Attendance by member" })).toContainText("100%");
+    await page.getByRole("button", { name: "By meeting", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Attendance by meeting" })).toContainText("Synthetic outreach");
+    expect(calls).toEqual([]);
+  });
+}
+for (const role of ["student", "project_lead", "lead"]) {
+  test(`attendance data direct route remains hidden for ${role}`, async ({ page }) => {
+    await mock(page, role, { configure: seedAttendanceData });
+    await page.goto("/#attendance/data");
+    await expect(page.getByRole("navigation", { name: "Attendance views" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Attendance data", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toHaveCount(0);
+  });
+}
