@@ -11,6 +11,11 @@ const meetingDay = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric",
 });
 const formatDay = (day: string) => shortDay.format(new Date(day + "T00:00:00Z"));
+const meetingTypeLabel = (type: string) => type === "all" ? "Team meetings (excludes outreach)"
+  : type === "stem_outreach" ? "STEM outreach" : label(type);
+const dateRangeLabel = ({ from, to }: Period) => from && to ? `${formatDay(from)} through ${formatDay(to)}`
+  : from ? `From ${formatDay(from)}` : to ? `Through ${formatDay(to)}` : "All dates";
+const datePresets = [7, 30, 90] as const;
 const duration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 const percent = (t: AttendanceTotals) => rate(t) === null ? "—" : rate(t) + "%";
 const finalized = (status: string, endsAt: string, now: number) =>
@@ -41,11 +46,13 @@ function OutcomeBar({ totals, showKey = true }: { totals: AttendanceTotals; show
   </>;
 }
 
-function WeeklyChart({ weeks }: { weeks: ReturnType<typeof buildAttendanceData>["weekly"] }) {
-  const chart = weeks.slice(0, 12).reverse();
+function WeeklyChart({ weeks, period }: { weeks: ReturnType<typeof buildAttendanceData>["weekly"]; period: Period }) {
+  const [showAll, setShowAll] = useState(false);
+  const chart = (showAll ? [...weeks] : weeks.slice(0, 12)).reverse();
   return <figure className="att-data-chart">
     <figcaption>
       <h3>Required attendance by week</h3>
+      <p><strong>{dateRangeLabel(period)} · {meetingTypeLabel(period.meetingType)}</strong></p>
       <p className="att-muted">Attended and absent at finalized meetings. Excused and optional attendance are separate.</p>
     </figcaption>
     <p className="att-data-bar-caption" aria-hidden="true"><span className="att-data-key-present">Attended</span><span className="att-data-key-absent">Absent</span></p>
@@ -57,7 +64,12 @@ function WeeklyChart({ weeks }: { weeks: ReturnType<typeof buildAttendanceData>[
           : <><strong>{percent(totals)}</strong><span>{totals.attended} of {totals.attended + totals.absent}</span></>}</span>
       </li>)}
     </ol>
-    {weeks.length > chart.length && <p className="att-muted">Showing the latest {chart.length} weeks. Earlier weeks are in the table below.</p>}
+    {weeks.length > 12 && <div>
+      <p className="att-muted">{showAll ? `Showing all ${weeks.length} weeks in this range.` : `Showing the latest 12 of ${weeks.length} weeks in this range.`}</p>
+      <button className="att-secondary" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
+        {showAll ? "Show latest 12 weeks" : `Show all ${weeks.length} weeks`}
+      </button>
+    </div>}
   </figure>;
 }
 
@@ -128,12 +140,18 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         <label>Through (Mountain)<input type="date" value={period.to} onChange={e => update({ to: e.target.value })}/></label>
         <label>Meeting type<select aria-label="Meeting type" value={period.meetingType} onChange={e => update({ meetingType: e.target.value })}>
           <option value="all">Team meetings (excludes outreach)</option>
-          {types.map(type => <option value={type} key={type}>{type === "stem_outreach" ? "STEM outreach" : label(type)}</option>)}
+          {types.map(type => <option value={type} key={type}>{meetingTypeLabel(type)}</option>)}
         </select></label>
-        <button className="att-secondary" onClick={() => update({ from: shiftDay(today, -29), to: today })}>Last 30 days</button>
-        <button className="att-secondary" onClick={() => update({ from: "", to: "" })}>All dates</button>
       </div>
-      <p className="att-muted">Filters use the meeting start date, including for requests and notices.</p>
+      <div className="att-data-toggle" style={{ marginTop: 12, marginBottom: 0 }} role="group" aria-label="Quick date ranges">
+        {datePresets.map(days => {
+          const from = shiftDay(today, 1 - days);
+          return <button key={days} className="att-secondary" aria-pressed={period.from === from && period.to === today}
+            onClick={() => update({ from, to: today })}>Last {days} days</button>;
+        })}
+        <button className="att-secondary" aria-pressed={!period.from && !period.to} onClick={() => update({ from: "", to: "" })}>All dates</button>
+      </div>
+      <p className="att-muted">Charts and tables use these filters. Dates are based on the meeting start time in Mountain Time.</p>
     </section>
     {rangeInvalid ? <p className="att-attention" role="alert">The start date must be on or before the end date.</p> : <>
       <dl className="att-data-metrics" aria-label="Attendance totals">
@@ -202,7 +220,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         </label>}
         {!count ? <p className="att-empty">{section === "members" && query ? "No matching members." : section === "meetings" ? "No matching meetings. Try a different search or date range." : "No records match these filters."}</p> :
           section === "weeks" ? <>
-            <WeeklyChart weeks={out.weekly}/>
+            <WeeklyChart key={`${period.from}/${period.to}/${period.meetingType}`} weeks={out.weekly} period={period}/>
             <details className="att-data-method" open={showWeeklyTable} onToggle={e => setShowWeeklyTable(e.currentTarget.open)}>
               <summary>Weekly data table</summary>
               {showWeeklyTable && <Table title="Weekly attendance trend" headers={["Week of", ...breakdownHeaders]}>

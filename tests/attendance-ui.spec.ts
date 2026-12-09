@@ -2140,6 +2140,16 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     const chart = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Required attendance by week" }) });
     await expect(chart).toContainText("50%");
     await expect(chart).toContainText("1 of 2");
+    await expect(chart).toContainText("Team meetings (excludes outreach)");
+    await page.getByLabel("From (Mountain)", { exact: true }).fill("2026-09-10");
+    await expect(chart).toHaveCount(0);
+    await expect(page.getByText("No records match these filters.")).toBeVisible();
+    await page.getByRole("button", { name: "Last 7 days", exact: true }).click();
+    await expect(chart).toContainText("50%");
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("stem_outreach");
+    await expect(chart).toContainText("STEM outreach");
+    await expect(chart).toContainText("100%");
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("all");
     await page.getByText("Weekly data table", { exact: true }).click();
     await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toContainText("50%");
     await page.getByRole("button", { name: "By member", exact: true }).click();
