@@ -41,6 +41,7 @@ for (const event of upcoming) {
   const heading = event.url ? append(row, 'a', event.title) : append(row, 'strong', event.title);
   if (event.url) heading.href = event.url;
   append(row, 'span', displayDate(event) + (event.location ? ' · ' + event.location : ''));
+  if (event.type === 'logistics' && event.note) append(row, 'span', event.note, 'muted');
 }
 by('updated').textContent = 'Dates checked ' + shortFormat.format(localNoon(updated)) + ', ' + updated.slice(0, 4);
 if (navigator.clipboard?.writeText) {
