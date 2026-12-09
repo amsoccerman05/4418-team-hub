@@ -1,7 +1,7 @@
 import {test,expect} from "@playwright/test";
 import {PGlite} from "@electric-sql/pglite";
 import {readFileSync} from "node:fs";
-import {currentWeek, effectiveDeclarations, parseShifts, plannedMinutes, weekIsValid} from "../src/attendance/shiftSchedule";
+import {currentWeek, effectiveDeclarations, parseShifts, plannedMinutes, weekIsValid} from "../src/attendance/shift-schedule-model";
 
 const id = (n: number) => "00000000-0000-0000-0000-" + String(n).padStart(12,"0");
 const table = "public.team_attendance_shift_declarations";

@@ -5,7 +5,7 @@ import {
   commitments, currentWeek, decisions, effectiveDeclarations, inputTime, minutesLabel,
   parseShifts, plannedMinutes, shiftLabel, statuses, weekDays, weekIsValid, weekLabel,
   type Commitment, type Decision, type Declaration, type ShiftDraft, type ShiftStatus,
-} from "./shiftSchedule";
+} from "./shift-schedule-model";
 import "./shift-schedule.css";
 
 const table = "team_attendance_shift_declarations";

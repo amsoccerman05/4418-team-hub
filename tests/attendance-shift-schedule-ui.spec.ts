@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { Declaration } from "../src/attendance/shiftSchedule";
+import type { Declaration } from "../src/attendance/shift-schedule-model";
 
 const student = "00000000-0000-0000-0000-000000000001";
 const staff = "00000000-0000-0000-0000-000000000002";
