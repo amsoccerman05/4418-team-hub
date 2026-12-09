@@ -667,3 +667,28 @@
 .att-edit-roster-list .att-check small { display: block; font-weight: 400; color: var(--color-muted); line-height: 1.5; }
 
 .att-checkout-confirm{margin-top:12px;padding:12px;border:1px solid var(--color-border);border-radius:8px}.att-checkout-confirm p{margin:0 0 12px}
+
+.att-data .att-dashboard-heading h2 { display: flex; align-items: center; gap: 8px }
+.att-data-filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: end }
+.att-data-filters label { flex: 1 1 155px }
+.att-data-filters label:nth-child(3) { flex-basis: 200px }
+.att-data-filters + p { margin-bottom: 0 }
+.att-data-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 16px 0 }
+.att-data-metrics .att-panel { margin: 0; padding: 14px }
+.att-data-metrics dt { font-size: .88rem; font-weight: 600 }
+.att-data-metrics dd { margin: 4px 0; font-size: 1.65rem; font-weight: 700; font-variant-numeric: tabular-nums }
+.att-data-metrics small { color: var(--suite-muted) }
+.att-data-quality h3 { margin: 0 }
+.att-data-toggle { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px }
+.att-data-search { max-width: 26rem; margin: 0 0 14px }
+.att-data-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 12px; border: 1px solid var(--suite-border); border-radius: 8px }
+.att-data-scroll:focus-visible { outline-offset: 3px }
+.att-data-scroll table { width: 100%; border-collapse: collapse; font-size: .85rem; font-variant-numeric: tabular-nums }
+.att-data-scroll thead { background: var(--suite-surface-muted, var(--suite-surface)) }
+.att-data-scroll th, .att-data-scroll td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--suite-border) }
+.att-data-scroll tbody tr:last-child>* { border-bottom: 0 }
+.att-data-scroll td { white-space: nowrap }
+.att-data-scroll tbody th { min-width: 8rem }
+.att-data-scroll tbody th small { display: block; color: var(--suite-muted); margin-top: 6px; white-space: nowrap }
+.att-data-member { margin-top: 18px }
+.att-data-toggle .att-secondary[aria-pressed="true"] { border-color: var(--suite-primary); box-shadow: inset 0 0 0 1px var(--suite-primary) }
