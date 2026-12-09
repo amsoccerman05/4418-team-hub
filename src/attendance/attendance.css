@@ -692,3 +692,38 @@
 .att-data-scroll tbody th small { display: block; color: var(--suite-muted); margin-top: 6px; white-space: nowrap }
 .att-data-member { margin-top: 18px }
 .att-data-toggle .att-secondary[aria-pressed="true"] { border-color: var(--suite-primary); box-shadow: inset 0 0 0 1px var(--suite-primary) }
+
+.att-data-chart { margin: 0 0 18px }
+.att-data-chart h3,.att-data-meeting-heading h3 { margin: 0 0 4px }
+.att-data-chart figcaption p,.att-data-meeting-heading p { margin: 0 }
+.att-data-chart ol { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px }
+.att-data-chart li { display: grid; grid-template-columns: minmax(5.7rem, auto) minmax(32px, 1fr) minmax(4.6rem, auto); align-items: center; gap: 10px; font-size: .82rem }
+.att-data-chart time { white-space: nowrap }
+.att-data-chart-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--suite-muted) }
+.att-data-chart-value strong { color: var(--suite-text); margin-right: 6px }
+.att-data-chart-value strong + span { white-space: nowrap }
+.att-data-bar { display: flex; overflow: hidden; height: 12px; border-radius: 999px; background: var(--suite-surface-muted, var(--suite-surface)); box-shadow: inset 0 0 0 1px var(--suite-border) }
+.att-data-bar-present { background: var(--suite-success) }
+.att-data-bar-absent { background: var(--suite-danger) }
+.att-data-bar-caption { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0 0; font-size: .82rem; color: var(--suite-muted) }
+.att-data-key-present::before,.att-data-key-absent::before { content: ""; display: inline-block; margin-right: 6px; width: 8px; height: 8px; border-radius: 2px; background: var(--suite-success) }
+.att-data-key-absent::before { background: var(--suite-danger) }
+.att-data-meeting-controls { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 2fr); gap: 12px; margin-bottom: 14px }
+.att-data-meeting-controls label { min-width: 0 }
+.att-data-meeting-controls select { max-width: 100%; text-overflow: ellipsis }
+.att-data-meeting-card { background: var(--suite-surface-muted, var(--suite-surface)); border: 1px solid var(--suite-border); border-radius: 10px; padding: 16px }
+.att-data-meeting-heading { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: flex-start }
+.att-data-meeting-rate { margin: 12px 0 8px; font-size: .9rem }
+.att-data-meeting-rate strong { font-size: 1.35rem; margin-right: 4px }
+.att-data-meeting-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: 10px; margin: 16px 0 }
+.att-data-meeting-stats div { padding: 9px; border: 1px solid var(--suite-border); border-radius: 8px }
+.att-data-meeting-stats dt { font-size: .8rem; color: var(--suite-muted) }
+.att-data-meeting-stats dd { font-weight: 650; margin: 4px 0 0; font-variant-numeric: tabular-nums }
+.att-data-meeting-nav { margin-bottom: 0 }
+.att-data-method summary { cursor: pointer; font-weight: 600 }
+.att-data-method .att-data-scroll { margin-top: 12px }
+@media (max-width: 550px) {
+ .att-data-meeting-controls { grid-template-columns: 1fr }
+ .att-data-chart li { gap: 7px }
+ .att-data-chart-value strong { display: block; margin: 0 }
+}
