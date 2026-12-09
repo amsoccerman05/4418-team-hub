@@ -1,0 +1,104 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { Declaration } from "../src/attendance/shiftSchedule";
+
+const student = "00000000-0000-0000-0000-000000000001";
+const staff = "00000000-0000-0000-0000-000000000002";
+const other = "00000000-0000-0000-0000-000000000003";
+const proposal: Declaration = {
+  id:"proposal",student_id:student,commitment:"part_time",effective_week:"2027-01-11",
+  shifts:[{day:6,start:540,end:960}],status:"pending",submitted_at:"2026-12-09T20:00:00Z",
+  reviewed_at:null,decision:null,
+};
+
+async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = []) {
+  const id = role === "student" ? student : staff;
+  const manager = role !== "student", participant = role !== "mentor";
+  const calls: { method:string; body:any }[] = [];
+  await page.clock.setFixedTime(new Date("2026-12-09T20:00:00Z"));
+  await page.addInitScript(({id,role}) => localStorage.setItem("4418-team-hub-auth",JSON.stringify({
+    access_token:"test-token",refresh_token:"test-refresh",expires_at:4000000000,token_type:"bearer",
+    user:{id,email:`${role}@test.invalid`,aud:"authenticated",user_metadata:{},app_metadata:{}},
+  })),{id,role});
+  await page.route("https://attendance-test.supabase.invalid/**",async route => {
+    const url = new URL(route.request().url()), path = url.pathname.split("/").pop();
+    const method = route.request().method(), body = route.request().postDataJSON();
+    let json:unknown = [];
+    if (path === "profiles") json = {id,display_name:"Synthetic user",role,active:true};
+    else if (path === "team_attendance_policy_context") json = {
+      user_id:id,can_read_team:manager,can_manage_meetings:manager,can_review:false,can_participate:participant,
+      strike_year_start:null,warnings:[],people:[{id:student,name:"Alex Example",role:"student",positions:[]}],
+    };
+    else if (path === "notification_center") json = {unread:0,attention:[],items:[],has_more:false};
+    else if (path === "team_dashboard_context") json = {name:"Synthetic user",role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
+    else if (path === "team_attendance_shift_declarations") {
+      if (method === "GET") {
+        const wanted = url.searchParams.get("student_id");
+        expect(wanted === `eq.${id}` || (manager && wanted === `neq.${id}`)).toBe(true);
+        json = wanted === `eq.${id}` ? own : team;
+      } else {
+        calls.push({method,body});
+        if (method === "POST") {
+          expect(participant).toBe(true);
+          expect(Object.keys(body).sort()).toEqual(["commitment","effective_week","shifts","student_id"]);
+          expect(body.student_id).toBe(id);
+          const saved = {...proposal,...body,student_id:id};
+          own.push(saved); json = saved;
+        } else if (method === "PATCH") {
+          expect(url.searchParams.get("status")).toBe("eq.pending");
+          const row = [...own,...team].find(p => `eq.${p.id}` === url.searchParams.get("id"));
+          expect(row).toBeTruthy();
+          expect(body.status === "withdrawn" ? row!.student_id === id : manager && row!.student_id !== id).toBe(true);
+          Object.assign(row!,body);
+          json = [row];
+        }
+      }
+    } else if (!["user","team_attendance_sync_my_rosters","team_attendance_roster","planning_my_work_context","pit_issues","team_meetings","team_attendance","team_meeting_members","team_attendance_strikes"].includes(path ?? "")) throw Error("Unexpected test request: " + path);
+    return route.fulfill({json});
+  });
+  return calls;
+}
+
+test("student submits a private part-time proposal on a phone and can withdraw to edit", async ({page}) => {
+  await page.setViewportSize({width:390,height:850});
+  const calls = await fixture(page,"student",[]);
+  await page.goto("/#attendance/shift-schedule");
+  await expect(page.getByRole("heading",{name:"Shift schedule",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Team review"})).toHaveCount(0);
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await page.getByLabel("First week").fill("2027-01-11");
+  await page.getByRole("checkbox",{name:"Saturday",exact:true}).check();
+  await page.getByLabel("Saturday start").fill("09:00");
+  await page.getByLabel("Saturday end").fill("16:00");
+  await expect(page.getByText("7h",{exact:true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button",{name:"Submit for review"}).click();
+  await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
+  expect(calls).toEqual([{method:"POST",body:{student_id:student,commitment:"part_time",effective_week:"2027-01-11",shifts:proposal.shifts}}]);
+  await page.getByText("Need to change this proposal?").click();
+  await page.getByRole("button",{name:"Withdraw pending proposal"}).click();
+  await expect(page.getByRole("heading",{name:"Submit a schedule"})).toBeVisible();
+  await expect(page.getByLabel("Saturday start")).toHaveValue("09:00");
+  expect(calls[1].body).toEqual({status:"withdrawn",decision:null});
+});
+test("mentor can review pending declarations without writing to attendance", async ({page}) => {
+  const calls = await fixture(page,"mentor",[],[{...proposal}]);
+  await page.goto("/#attendance/shift-schedule");
+  await expect(page.getByRole("heading",{name:"Alex Example · Part-time"})).toBeVisible();
+  await page.getByRole("button",{name:"Approve schedule"}).click();
+  await expect(page.getByText("Schedule approved. Meeting rosters were not changed.")).toBeVisible();
+  expect(calls).toEqual([{method:"PATCH",body:{status:"approved",decision:null}}]);
+  await page.getByLabel("Declaration status").selectOption("approved");
+  await expect(page.getByRole("heading",{name:"Alex Example · Part-time"})).toBeVisible();
+});
+test("dual-role Admin Lead reviews others but can't approve their own pending schedule", async ({page}) => {
+  const calls = await fixture(page,"admin_lead",[{...proposal,student_id:staff,id:"own"}],
+    [{...proposal,student_id:other}]);
+  await page.goto("/#attendance/shift-schedule");
+  await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Approve schedule"})).toHaveCount(0);
+  await page.getByRole("button",{name:"Team review"}).click();
+  await page.getByLabel("Reason for requesting changes").selectOption("check_times");
+  await page.getByRole("button",{name:"Request changes"}).click();
+  await expect(page.getByText("Changes requested.",{exact:true})).toBeVisible();
+  expect(calls).toEqual([{method:"PATCH",body:{status:"changes_requested",decision:"check_times"}}]);
+});

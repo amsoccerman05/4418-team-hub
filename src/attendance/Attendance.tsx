@@ -1,4 +1,6 @@
 import { CalendarDays, RefreshCw, Plus } from "lucide-react";
+import { ShiftSchedule } from "./ShiftSchedule";
+import { maySubmitShifts, mayReviewShifts } from "./shiftSchedule";
 import { PolicyHelp, LeadershipDashboard, MemberAttendance, StrikeWorkspace } from "./PolicyDashboard";
 import {
   useEffect,
@@ -1207,6 +1209,8 @@ function Workspace({
   const tabs = manager
     ? ["dashboard", "calendar", "roster", "notices", "strikes", "history", "how-to"]
     : ["calendar", "notices", "strikes", "history", "how-to"];
+  const canSubmitShifts = maySubmitShifts(profile, data), canReviewShifts = mayReviewShifts(profile, data);
+  if (canSubmitShifts || canReviewShifts) tabs.splice(tabs.indexOf("calendar") + 1, 0, "shift-schedule");
   tabs.splice(tabs.length-1,0,"stem-outreach");
   if (manager && canRequestForSelf) tabs.splice(tabs.indexOf("notices"), 0, "my-requests");
   if (profile.active && ['mentor','admin'].includes(profile.role)) tabs.splice(tabs.length-1,0,'volunteer-hours');
@@ -1282,7 +1286,7 @@ function Workspace({
             href={`#attendance/${name}`}
             aria-current={current === name ? "page" : undefined}
           >
-            {name === "stem-outreach" ? "STEM outreach hours" : name === "my-requests" ? "My Requests" : name === "volunteer-hours" ? "Volunteer hours" : name === "how-to" ? "How to use Attendance" : name === "strikes" ? "Attendance Notices" : name === "notices" ? (manager ? "Absence & Schedule Requests" : "My Requests") : label(name)}
+            {name === "shift-schedule" ? "Shift schedule" : name === "stem-outreach" ? "STEM outreach hours" : name === "my-requests" ? "My Requests" : name === "volunteer-hours" ? "Volunteer hours" : name === "how-to" ? "How to use Attendance" : name === "strikes" ? "Attendance Notices" : name === "notices" ? (manager ? "Absence & Schedule Requests" : "My Requests") : label(name)}
             {["notices", "my-requests"].includes(name) && (
               <span>
                 {
@@ -1295,7 +1299,9 @@ function Workspace({
           </a>
         ))}
       </nav>
-      {!["volunteer-hours","stem-outreach"].includes(current) && <PolicyHelp/>}
+      {!["volunteer-hours","stem-outreach","shift-schedule"].includes(current) && <PolicyHelp/>}
+      {current === "shift-schedule" && (canSubmitShifts || canReviewShifts) &&
+        <ShiftSchedule key={profile.id} profile={profile} data={data} canSubmit={canSubmitShifts} canReview={canReviewShifts}/>}
       {current === "stem-outreach" && <OutreachHours key={profile.id}/>}
       {current === "volunteer-hours" && <VolunteerHours key={profile.id} profile={profile} meetings={data.meetings}/>}
       {current === "how-to" && <AttendanceHowTo canManage={!!data.policy?.can_manage_meetings} canReadTeam={manager} canRequest={canRequestForSelf}/>}
