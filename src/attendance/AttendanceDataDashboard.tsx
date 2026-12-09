@@ -70,7 +70,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
       <div className="att-data-filters">
         <label>From (Mountain)<input type="date" value={period.from} onChange={e => update({ from: e.target.value })}/></label>
         <label>Through (Mountain)<input type="date" value={period.to} onChange={e => update({ to: e.target.value })}/></label>
-        <label>Meeting type<select value={period.meetingType} onChange={e => update({ meetingType: e.target.value })}>
+        <label>Meeting type<select aria-label="Meeting type" value={period.meetingType} onChange={e => update({ meetingType: e.target.value })}>
           <option value="all">Team meetings (excludes outreach)</option>
           {types.map(type => <option value={type} key={type}>{type === "stem_outreach" ? "STEM outreach" : label(type)}</option>)}
         </select></label>
