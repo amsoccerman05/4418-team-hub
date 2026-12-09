@@ -1,0 +1,18 @@
+.att-shift-workspace .att-dashboard-heading h2 { display:flex; align-items:center; gap:8px }
+.att-shift-card h3 { margin:0 0 8px }
+.att-shift-list { display:flex; flex-wrap:wrap; gap:6px 20px; margin:12px 0; padding-inline-start:18px }
+.att-shift-card fieldset { margin:16px 0; padding:12px; min-width:0; border:1px solid var(--suite-border); border-radius:8px }
+.att-shift-card legend { font-weight:600 }
+.att-shift-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-top:10px }
+.att-shift-actions > p { margin:0; align-self:center }
+.att-shift-day { display:grid; grid-template-columns:minmax(94px,1fr) minmax(0,1fr) minmax(0,1fr); gap:10px; align-items:end; padding:6px 0 }
+.att-shift-day .att-shift-check { display:flex; flex-direction:row; gap:8px; align-items:center; min-height:44px }
+.att-shift-day .att-shift-check input { width:18px; min-height:18px; margin:0 }
+.att-shift-day input[type=time] { min-width:0; box-sizing:border-box }
+.att-shift-card article.att-record { padding:12px }
+.att-shift-card article h4 { margin:0 }
+@media(max-width:550px) {
+  .att-shift-day { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+  .att-shift-day .att-shift-check { grid-column:1 / -1 }
+  .att-shift-day .att-shift-check span { min-width:0 }
+}

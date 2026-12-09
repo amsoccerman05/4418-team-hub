@@ -1,0 +1,68 @@
+import type { Data, Profile } from "./service";
+export const weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+export const commitments = { full_time: "Full-time", part_time: "Part-time" } as const;
+export const decisions = { check_hours: "Review your weekly hours", check_times: "Review your selected days or times", talk_to_mentor: "Talk with a mentor before resubmitting" } as const;
+export const statuses = { pending: "Pending review", approved: "Approved", changes_requested: "Changes requested", withdrawn: "Withdrawn" } as const;
+export type Commitment = keyof typeof commitments;
+export type Decision = keyof typeof decisions;
+export type ShiftStatus = keyof typeof statuses;
+export type Shift = { day: number; start: number; end: number };
+export type ShiftDraft = { checked: boolean; start: string; end: string };
+export type Declaration = {
+  id: string; student_id: string; commitment: Commitment; effective_week: string; shifts: Shift[];
+  status: ShiftStatus; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
+};
+
+export const maySubmitShifts = (p: Profile, data: Data) =>
+  p.active && data.policy?.user_id === p.id && data.policy.can_participate === true;
+export const mayReviewShifts = (p: Profile, data: Data) =>
+  p.active && ["admin_lead", "mentor", "admin"].includes(p.role)
+  && data.policy?.user_id === p.id && data.policy.can_manage_meetings === true;
+
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit",
+});
+const displayDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
+export function currentWeek(now = new Date()) {
+  const parts = Object.fromEntries(dateFormat.formatToParts(now).map(({ type, value }) => [type, value]));
+  const date = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
+  return date.toISOString().slice(0, 10);
+}
+export const weekLabel = (week: string) => displayDate.format(new Date(week + "T00:00:00Z"));
+
+export function parseShifts(rows: ShiftDraft[]) {
+  const shifts: Shift[] = [];
+  const minutes = (time: string) => {
+    const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(time);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
+  };
+  for (const [i, row] of rows.entries()) {
+    if (!row.checked) continue;
+    const start = minutes(row.start), end = minutes(row.end);
+    if (!(end > start)) return { shifts: [], error: `${weekDays[i]}: choose an end time after the start time.` };
+    shifts.push({ day: i + 1, start, end });
+  }
+  return { shifts, error: shifts.length ? "" : "Choose at least one day and add its hours." };
+}
+
+export function weekIsValid(week: string, earliest: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week) || week < earliest) return false;
+  const d = new Date(week + "T00:00:00Z");
+  return d.getUTCDay() === 1 && d.toISOString().slice(0, 10) === week;
+}
+export const plannedMinutes = (shifts: Shift[]) => shifts.reduce((total, s) => total + s.end - s.start, 0);
+export const minutesLabel = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
+export const inputTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const clock = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m < 720 ? "AM" : "PM"}`;
+export const shiftLabel = (s: Shift) => `${weekDays[s.day - 1]}: ${clock(s.start)} to ${clock(s.end)}`;
+
+export function effectiveDeclarations(rows: Declaration[], week: string) {
+  const approved = rows.filter(r => r.status === "approved").sort((a, b) =>
+    b.effective_week.localeCompare(a.effective_week) || b.submitted_at.localeCompare(a.submitted_at));
+  return {
+    current: approved.find(r => r.effective_week <= week),
+    upcoming: [...new Map(approved.filter(r => r.effective_week > week).reverse().map(r => [r.effective_week, r])).values()]
+      .sort((a,b) => a.effective_week.localeCompare(b.effective_week)),
+  };
+}
