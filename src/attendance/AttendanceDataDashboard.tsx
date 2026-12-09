@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarChart3 } from "lucide-react";
 import { label, type Data } from "./service";
 import { buildAttendanceData, mountainDate, rate, shiftDay, type AttendanceTotals, type Period } from "./dataDashboard";
@@ -7,13 +7,16 @@ const stamp = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Denver", dateStyle: "medium", timeStyle: "short",
 });
 const shortDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
+const meetingDay = new Intl.DateTimeFormat("en-US", {
+  timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric",
+});
 const formatDay = (day: string) => shortDay.format(new Date(day + "T00:00:00Z"));
 const duration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 const percent = (t: AttendanceTotals) => rate(t) === null ? "—" : rate(t) + "%";
 const finalized = (status: string, endsAt: string, now: number) =>
   status === "finalized" ? "Finalized" : Date.parse(endsAt) <= now ? "Needs finalization" : label(status);
 type Breakdown = "weeks" | "meetings" | "members";
-const sections: [Breakdown, string][] = [["weeks", "Weekly trend"], ["meetings", "By meeting"], ["members", "By member"]];
+const sections: [Breakdown, string][] = [["weeks", "Overview"], ["meetings", "By meeting"], ["members", "By member"]];
 const metrics = (t: AttendanceTotals, complete: number) => [
   { label: "Required attendance", value: percent(t), note: `${t.attended} attended of ${t.attended + t.absent} counted` },
   { label: "Required absences", value: t.absent, note: `${t.excused} excused and excluded from rate` },
@@ -24,6 +27,39 @@ const metrics = (t: AttendanceTotals, complete: number) => [
   { label: "Finalized meetings", value: complete, note: `${t.incomplete} incomplete participant records` },
   { label: "Attendance notices", value: t.activeNotices, note: `${t.rescindedNotices} rescinded · for these meetings` },
 ];
+
+function OutcomeBar({ totals, showKey = true }: { totals: AttendanceTotals; showKey?: boolean }) {
+  const counted = totals.attended + totals.absent;
+  const attended = counted ? 100 * totals.attended / counted : 0;
+  return <>
+    <div className="att-data-bar" aria-hidden="true">
+      {counted > 0 && <><div className="att-data-bar-present" style={{ width: attended + "%" }}/><div className="att-data-bar-absent" style={{ width: (100 - attended) + "%" }}/></>}
+    </div>
+    {showKey && <p className="att-data-bar-caption">{counted
+      ? <><span className="att-data-key-present">{totals.attended} attended</span><span className="att-data-key-absent">{totals.absent} absent</span></>
+      : "No counted records"}</p>}
+  </>;
+}
+
+function WeeklyChart({ weeks }: { weeks: ReturnType<typeof buildAttendanceData>["weekly"] }) {
+  const chart = weeks.slice(0, 12).reverse();
+  return <figure className="att-data-chart">
+    <figcaption>
+      <h3>Required attendance by week</h3>
+      <p className="att-muted">Attended and absent at finalized meetings. Excused and optional attendance are separate.</p>
+    </figcaption>
+    <p className="att-data-bar-caption" aria-hidden="true"><span className="att-data-key-present">Attended</span><span className="att-data-key-absent">Absent</span></p>
+    <ol>
+      {chart.map(({ week, totals }) => <li key={week}>
+        <time dateTime={week}>{formatDay(week)}</time>
+        <OutcomeBar totals={totals} showKey={false}/>
+        <span className="att-data-chart-value">{rate(totals) === null ? "Not counted"
+          : <><strong>{percent(totals)}</strong><span>{totals.attended} of {totals.attended + totals.absent}</span></>}</span>
+      </li>)}
+    </ol>
+    {weeks.length > chart.length && <p className="att-muted">Showing the latest {chart.length} weeks. Earlier weeks are in the table below.</p>}
+  </figure>;
+}
 
 function Table({ title, headers, children }: { title: string; headers: string[]; children: ReactNode }) {
   return <div className="att-data-scroll" role="region" aria-label={title} tabIndex={0}>
@@ -46,6 +82,18 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
   const [period, setPeriod] = useState<Period>(() => ({ from: shiftDay(today, -29), to: today, meetingType: "all" }));
   const [section, setSection] = useState<Breakdown>("weeks");
   const [query, setQuery] = useState("");
+  const [meetingQuery, setMeetingQuery] = useState("");
+  const [meetingId, setMeetingId] = useState("");
+  const [showWeeklyTable, setShowWeeklyTable] = useState(false);
+  const [showMeetingColumns, setShowMeetingColumns] = useState(false);
+  const focusMeeting = useRef(false);
+  const meetingHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (meetingId && focusMeeting.current) {
+      meetingHeading.current?.focus();
+      focusMeeting.current = false;
+    }
+  }, [meetingId]);
   const [needsReview, setNeedsReview] = useState(false);
   const [selectedId, setSelectedId] = useState("");
   const [limit, setLimit] = useState(20);
@@ -53,13 +101,21 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
   const out = useMemo(() => buildAttendanceData(data, period, now), [data, period, now]);
   const { overall } = out;
   const types = [...new Set(data.meetings.map(m => m.meeting_type))].sort();
-  const update = (patch: Partial<Period>) => { setPeriod(p => ({ ...p, ...patch })); setLimit(20); setSelectedId(""); };
+  const update = (patch: Partial<Period>) => { setPeriod(p => ({ ...p, ...patch })); setLimit(20); setSelectedId(""); setMeetingId(""); };
   const members = out.members.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase()));
   const selected = members.find(m => m.memberId === selectedId);
   const meetings = out.meetings.filter(({ meeting, totals }) => !needsReview
     || totals.requests || totals.incomplete || totals.missingCheckout
     || (meeting.status !== "finalized" && Date.parse(meeting.ends_at) <= now));
-  const count = section === "weeks" ? out.weekly.length : section === "meetings" ? meetings.length : members.length;
+  const searchWords = meetingQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const meetingMatches = meetings.filter(({ meeting }) => {
+    const terms = [meeting.title, stamp.format(new Date(meeting.starts_at)), meetingDay.format(new Date(meeting.starts_at)),
+      mountainDate(meeting.starts_at), label(meeting.meeting_type)].join(" ").toLowerCase();
+    return searchWords.every(word => terms.includes(word));
+  });
+  const activeMeeting = meetingMatches.find(({ meeting }) => meeting.id === meetingId);
+  const activeIndex = meetingMatches.findIndex(({ meeting }) => meeting.id === meetingId);
+  const count = section === "weeks" ? out.weekly.length : section === "meetings" ? meetingMatches.length : members.length;
   return <div className="att-data">
     <div className="att-dashboard-heading">
       <div><h2><BarChart3 size={22} aria-hidden="true"/> Attendance data</h2>
@@ -81,52 +137,100 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
     </section>
     {rangeInvalid ? <p className="att-attention" role="alert">The start date must be on or before the end date.</p> : <>
       <dl className="att-data-metrics" aria-label="Attendance totals">
-        {metrics(overall, out.finalized).map(m => <div className="att-panel" key={m.label}>
+        {metrics(overall, out.finalized).slice(0, 4).map(m => <div className="att-panel" key={m.label}>
           <dt>{m.label}</dt><dd>{m.value}</dd><small>{m.note}</small>
         </div>)}
       </dl>
-      <details className="att-panel att-data-method"><summary>How these numbers are counted</summary>
-        <p>The attendance rate counts recorded present, late, or early departures against recorded absences on finalized, individually required meeting rosters. Excused, optional, pending, and incomplete records stay out of that rate. A required slot with missing data is not an absence.</p>
-        <p>Recorded time is the difference between actual check-in and checkout at finalized meetings, including optional visits. It does not estimate missing time or measure compliance with a weekly commitment. Late and early counts follow saved statuses for counted attendance.</p>
-        <p>Notices show unrescinded and rescinded totals tied to the selected meetings, not the current policy-year balance. For policy follow-ups, use <a href="#attendance/strikes">Attendance Notices</a>.</p>
-      </details>
       {(out.unfinished > 0 || overall.incomplete > 0 || overall.missingCheckout > 0) &&
         <section className="att-panel att-data-quality" aria-label="Data quality">
           <h3>Records to check</h3>
           <p>{out.unfinished} ended meetings not finalized · {overall.incomplete} incomplete participant records · {overall.missingCheckout} missing checkouts</p>
-          <button className="att-secondary" onClick={() => { setSection("meetings"); setNeedsReview(true); setLimit(20); }}>See meeting records</button>
+          <button className="att-secondary" onClick={() => { setSection("meetings"); setNeedsReview(true); setMeetingQuery(""); setMeetingId(""); setLimit(20); }}>See meeting records</button>
         </section>}
       <section className="att-panel" aria-label="Attendance breakdown">
         <div className="att-data-toggle" role="group" aria-label="Breakdown">
           {sections.map(([id, name]) => <button className={section !== id ? "att-secondary" : ""} key={id}
             aria-pressed={section === id} onClick={() => { setSection(id); setLimit(20); }}>{name}</button>)}
         </div>
-        {section === "meetings" && <div className="att-data-toggle">
-          <button className="att-secondary" aria-pressed={needsReview} onClick={() => { setNeedsReview(v => !v); setLimit(20); }}>
-            Only meetings needing review
-          </button>
-        </div>}
+        {section === "meetings" && <>
+          <div className="att-data-meeting-controls">
+            <label>Find a meeting
+              <input type="search" value={meetingQuery} onChange={e => { setMeetingQuery(e.target.value); setMeetingId(""); setLimit(20); }}
+                placeholder="Name or date"/>
+            </label>
+            <label>Meeting
+              <select value={activeMeeting?.meeting.id ?? ""} aria-label="Select a meeting" onChange={e => setMeetingId(e.target.value)}>
+                <option value="">Compare matching meetings ({meetingMatches.length})</option>
+                {meetingMatches.map(({ meeting }) => <option key={meeting.id} value={meeting.id}>
+                  {stamp.format(new Date(meeting.starts_at))} MT · {meeting.title}
+                </option>)}
+              </select>
+            </label>
+          </div>
+          <div className="att-data-toggle">
+            <button className="att-secondary" aria-pressed={needsReview} onClick={() => { setNeedsReview(v => !v); setMeetingId(""); setLimit(20); }}>
+              Only meetings needing review
+            </button>
+            {activeMeeting && <button className="att-secondary" onClick={() => setMeetingId("")}>Compare all matches</button>}
+          </div>
+          {activeMeeting && <section className="att-data-meeting-card" aria-label="Selected meeting summary">
+            <div className="att-data-meeting-heading">
+              <div><h3 ref={meetingHeading} tabIndex={-1} aria-live="polite">{activeMeeting.meeting.title}</h3>
+                <p className="att-muted">{stamp.format(new Date(activeMeeting.meeting.starts_at))} MT · {finalized(activeMeeting.meeting.status, activeMeeting.meeting.ends_at, now)}</p>
+              </div>
+              <button className="att-secondary" onClick={() => openMeeting(activeMeeting.meeting.id)}>Open meeting record</button>
+            </div>
+            <div className="att-data-meeting-rate"><strong>{percent(activeMeeting.totals)}</strong> required attendance</div>
+            <OutcomeBar totals={activeMeeting.totals}/>
+            <dl className="att-data-meeting-stats">
+              {[
+                ["Excused", activeMeeting.totals.excused], ["Optional visits", activeMeeting.totals.optionalVisits],
+                ["Recorded time", duration(activeMeeting.totals.minutes)], ["Pending requests", activeMeeting.totals.requests],
+                ["Missing checkouts", activeMeeting.totals.missingCheckout], ["Incomplete records", activeMeeting.totals.incomplete],
+                ["Late", activeMeeting.totals.late], ["Left early", activeMeeting.totals.early],
+                ["Notices", activeMeeting.totals.activeNotices],
+              ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+            </dl>
+            <div className="att-data-toggle att-data-meeting-nav">
+              <button className="att-secondary" disabled={activeIndex <= 0} onClick={() => setMeetingId(meetingMatches[activeIndex - 1].meeting.id)}>Newer meeting</button>
+              <button className="att-secondary" disabled={activeIndex >= meetingMatches.length - 1} onClick={() => setMeetingId(meetingMatches[activeIndex + 1].meeting.id)}>Older meeting</button>
+            </div>
+          </section>}
+        </>}
         {section === "members" && <label className="att-data-search">Find a member
           <input type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(20); }} placeholder="Search by name"/>
         </label>}
-        {!count ? <p className="att-empty">{section === "members" && query ? "No matching members." : "No records match these filters."}</p> :
-          section === "weeks" ? <Table title="Weekly attendance trend" headers={["Week of", ...breakdownHeaders]}>
-            {out.weekly.slice(0, limit).map(({ week, totals }) => <tr key={week}>
-              <th scope="row">{formatDay(week)}</th><RowTotals t={totals}/>
-            </tr>)}
-          </Table> : section === "meetings" ? <Table title="Attendance by meeting" headers={["Meeting", "State", ...breakdownHeaders]}>
-            {meetings.slice(0, limit).map(({ meeting, totals }) => <tr key={meeting.id}>
-              <th scope="row"><button className="att-secondary" onClick={() => openMeeting(meeting.id)}>{meeting.title}</button>
+        {!count ? <p className="att-empty">{section === "members" && query ? "No matching members." : section === "meetings" ? "No matching meetings. Try a different search or date range." : "No records match these filters."}</p> :
+          section === "weeks" ? <>
+            <WeeklyChart weeks={out.weekly}/>
+            <details className="att-data-method" open={showWeeklyTable} onToggle={e => setShowWeeklyTable(e.currentTarget.open)}>
+              <summary>Weekly data table</summary>
+              {showWeeklyTable && <Table title="Weekly attendance trend" headers={["Week of", ...breakdownHeaders]}>
+                {out.weekly.slice(0, limit).map(({ week, totals }) => <tr key={week}>
+                  <th scope="row">{formatDay(week)}</th><RowTotals t={totals}/>
+                </tr>)}
+              </Table>}
+              {showWeeklyTable && count > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 20)}>Show 20 more of {count - limit}</button>}
+            </details>
+          </> : section === "meetings" ? !activeMeeting && <>
+            <div className="att-data-toggle">
+              <button className="att-secondary" aria-pressed={showMeetingColumns} onClick={() => setShowMeetingColumns(v => !v)}>Show detailed columns</button>
+            </div>
+            <Table title="Attendance by meeting" headers={["Meeting", "State", ...(showMeetingColumns
+              ? breakdownHeaders : ["Required rate", "Attended / counted", "Excused", "Optional visits"])]}>
+            {meetingMatches.slice(0, limit).map(({ meeting, totals }) => <tr key={meeting.id}>
+              <th scope="row"><button className="att-secondary" onClick={() => { focusMeeting.current = true; setMeetingId(meeting.id); }}>{meeting.title}</button>
                 <small>{stamp.format(new Date(meeting.starts_at))} MT</small></th>
-              <td>{finalized(meeting.status, meeting.ends_at, now)}</td><RowTotals t={totals}/>
+              <td>{finalized(meeting.status, meeting.ends_at, now)}</td>{showMeetingColumns ? <RowTotals t={totals}/> :
+                <><td>{percent(totals)}</td><td>{totals.attended}/{totals.attended + totals.absent}</td><td>{totals.excused}</td><td>{totals.optionalVisits}</td></>}
             </tr>)}
-          </Table> : <Table title="Attendance by member" headers={["Member", ...breakdownHeaders]}>
+            </Table></> : <Table title="Attendance by member" headers={["Member", ...breakdownHeaders]}>
             {members.slice(0, limit).map(m => <tr key={m.memberId}><th scope="row">
               <button className="att-secondary" aria-expanded={selected?.memberId === m.memberId}
                 onClick={() => setSelectedId(selectedId === m.memberId ? "" : m.memberId)}>{m.name}</button>
             </th><RowTotals t={m.totals}/></tr>)}
           </Table>}
-        {count > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 20)}>Show 20 more of {count - limit}</button>}
+        {section !== "weeks" && (section !== "meetings" || !activeMeeting) && count > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 20)}>Show 20 more of {count - limit}</button>}
         {section === "members" && selected && <section className="att-data-member" aria-label="Member meeting detail">
           <h3>{selected.name}: meeting detail</h3>
           <Table title="Member meeting detail" headers={qualityHeaders}>
@@ -143,6 +247,19 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
           </Table>
         </section>}
       </section>
+      <details className="att-panel att-data-method">
+        <summary>More attendance totals</summary>
+        <dl className="att-data-metrics" aria-label="Additional attendance totals">
+          {metrics(overall, out.finalized).slice(4).map(m => <div key={m.label}>
+            <dt>{m.label}</dt><dd>{m.value}</dd><small>{m.note}</small>
+          </div>)}
+        </dl>
+      </details>
+      <details className="att-panel att-data-method"><summary>How these numbers are counted</summary>
+        <p>The attendance rate counts recorded present, late, or early departures against recorded absences on finalized, individually required meeting rosters. Excused, optional, pending, and incomplete records stay out of that rate. A required slot with missing data is not an absence.</p>
+        <p>Recorded time is the difference between actual check-in and checkout at finalized meetings, including optional visits. It does not estimate missing time or measure compliance with a weekly commitment. Late and early counts follow saved statuses for counted attendance.</p>
+        <p>Notices show unrescinded and rescinded totals tied to the selected meetings, not the current policy-year balance. For policy follow-ups, use <a href="#attendance/strikes">Attendance Notices</a>.</p>
+      </details>
     </>}
   </div>;
 }

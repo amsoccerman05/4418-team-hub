@@ -2137,6 +2137,10 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     const { calls } = await mock(page, role, { configure: seedAttendanceData });
     await page.goto("/#attendance/data");
     await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
+    const chart = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Required attendance by week" }) });
+    await expect(chart).toContainText("50%");
+    await expect(chart).toContainText("1 of 2");
+    await page.getByText("Weekly data table", { exact: true }).click();
     await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toContainText("50%");
     await page.getByRole("button", { name: "By member", exact: true }).click();
     await page.getByRole("searchbox", { name: "Find a member" }).fill("Alex");
@@ -2150,6 +2154,26 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     await expect(page.getByRole("table", { name: "Attendance by member" })).toContainText("100%");
     await page.getByRole("button", { name: "By meeting", exact: true }).click();
     await expect(page.getByRole("table", { name: "Attendance by meeting" })).toContainText("Synthetic outreach");
+    const find = page.getByRole("searchbox", { name: "Find a meeting" });
+    const picker = page.getByRole("combobox", { name: "Select a meeting" });
+    await find.fill("not-a-meeting");
+    await expect(page.getByText("No matching meetings.", { exact: false })).toBeVisible();
+    await find.fill("2026-09-09 outreach");
+    await expect(picker.locator("option")).toHaveCount(2);
+    await picker.selectOption("outreach");
+    const summary = page.getByRole("region", { name: "Selected meeting summary" });
+    await expect(summary).toContainText("100%");
+    await expect(summary).toContainText("1 attended");
+    await expect(summary.getByRole("button", { name: "Open meeting record" })).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Older meeting" })).toBeDisabled();
+    await page.getByRole("button", { name: "Compare all matches" }).click();
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("all");
+    await find.fill("");
+    await page.getByRole("button", { name: "Synthetic completed", exact: true }).click();
+    await expect(summary.getByRole("heading", { name: "Synthetic completed" })).toBeFocused();
+    await summary.getByRole("button", { name: "Older meeting" }).click();
+    await expect(summary.getByRole("heading", { name: "Synthetic absent" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(calls).toEqual([]);
   });
 }
