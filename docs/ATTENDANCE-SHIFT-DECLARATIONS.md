@@ -7,7 +7,7 @@ Attendance managers can review other students' declarations and approve or reque
 ## Release order
 1. Run the synthetic desktop/phone checks and database policy suite. Verify the current Team Hub repo and production project before any production change.
 2. Apply only `20261209214111_attendance_shift_declarations.sql` to the shared Supabase project, using the normal reviewed migration process. It adds a single empty, RLS-protected table and private validation/stamping functions; it does not rewrite any existing roles, policies, or student data.
-3. Verify RLS, the narrow column grants, anonymous denial, and no production seed data. Deploy the frontend only once the migration is in place. Verify the live route with an authorized account without creating a real student's declaration.
+3. Verify RLS, the narrow column grants, anonymous denial, and no production seed data. Deploy the frontend only once the migration is in place. Verify the deployment with public static assets and GitHub Pages metadata only. Use synthetic accounts and records exclusively in disposable environments; do not open the authenticated production app or query student records.
 4. If frontend rollout is rolled back, keep the table and saved declarations. Do not drop it once students have submitted schedules. Plan retention with the school before deleting anything.
 
 Local tests: `npx playwright test tests/attendance-shift-declarations-db.spec.ts tests/attendance-shift-schedule-ui.spec.ts`. The DB tests use disposable local Postgres (PGlite); browser fixtures use no production data.
