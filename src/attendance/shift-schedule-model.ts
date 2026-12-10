@@ -10,7 +10,7 @@ export type Shift = { day: number; start: number; end: number };
 export type ShiftDraft = { checked: boolean; start: string; end: string };
 export type Declaration = {
   id: string; student_id: string; commitment: Commitment; effective_week: string; shifts: Shift[];
-  status: ShiftStatus; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
+  status: ShiftStatus; season_session_ids?: string[] | null; season_planned_minutes?: number | null; season_weekdays?: number[] | null; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
 };
 
 export const maySubmitShifts = (p: Profile, data: Data) =>
@@ -58,7 +58,9 @@ const clock = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).
 export const shiftLabel = (s: Shift) => `${weekDays[s.day - 1]}: ${clock(s.start)} to ${clock(s.end)}`;
 
 export function effectiveDeclarations(rows: Declaration[], week: string) {
-  const approved = rows.filter(r => r.status === "approved").sort((a, b) =>
+  const approved = rows.filter(r => r.status === "approved" && (!r.season_session_ids
+    || String(new Date(Date.parse(r.effective_week+"T00:00:00Z")+3*86400000).getUTCFullYear()) ===
+       String(new Date(Date.parse(week+"T00:00:00Z")+3*86400000).getUTCFullYear()) || r.effective_week > week)).sort((a, b) =>
     b.effective_week.localeCompare(a.effective_week) || b.submitted_at.localeCompare(a.submitted_at));
   return {
     current: approved.find(r => r.effective_week <= week),

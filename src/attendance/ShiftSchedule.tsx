@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck2 } from "lucide-react";
-import { supabase, type Data, type Profile } from "./service";
+import { rpc, supabase, type Data, type Profile } from "./service";
 import {
   commitments, currentWeek, decisions, effectiveDeclarations, inputTime, minutesLabel,
   parseShifts, plannedMinutes, shiftLabel, statuses, weekDays, weekIsValid, weekLabel,
   type Commitment, type Decision, type Declaration, type ShiftDraft, type ShiftStatus,
 } from "./shift-schedule-model";
 import "./shift-schedule.css";
+import { SeasonShiftWeek } from "./SeasonShiftWeek";
+import { type SeasonSession } from "./season-shift-plan";
 
 const table = "team_attendance_shift_declarations";
-const columns = "id,student_id,commitment,effective_week,shifts,status,decision,submitted_at,reviewed_at";
+const columns = "id,student_id,commitment,effective_week,shifts,status,decision,submitted_at,reviewed_at,season_session_ids,season_planned_minutes,season_weekdays";
 const emptyDays = () => weekDays.map(() => ({ checked: false, start: "", end: "" }));
 const recentFirst = (a: Declaration, b: Declaration) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at);
 const selectPage = 100;
@@ -26,6 +28,11 @@ async function readSchedules(id: string, team: boolean, signal: AbortSignal) {
 }
 
 function ScheduleDetails({ row }: { row: Declaration }) {
+  if (row.season_session_ids) return <>
+    <p className="att-muted">Starts the week of {weekLabel(row.effective_week)} · {minutesLabel(row.season_planned_minutes ?? 0)} in the example week</p>
+    <p>{row.season_weekdays?.map(day=>weekDays[day-1]).join(", ")} · Repeats through the season’s regular meetings</p>
+    {row.decision && <p>{decisions[row.decision]}.</p>}
+  </>;
   return <>
     <p className="att-muted">Starts the week of {weekLabel(row.effective_week)} · {minutesLabel(plannedMinutes(row.shifts))} planned per week · Mountain Time</p>
     {row.decision && <p>{decisions[row.decision]}.</p>}
@@ -69,6 +76,10 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   const [commitment, setCommitment] = useState<Commitment | "">("");
   const [week, setWeek] = useState("");
   const [days, setDays] = useState<ShiftDraft[]>(emptyDays);
+  const [sessions, setSessions] = useState<SeasonSession[]>([]);
+  const [sessionLoadKey, setSessionLoadKey] = useState("");
+  const [sessionError, setSessionError] = useState(false);
+  const [rosterMeetingId, setRosterMeetingId] = useState("");
   const [filter, setFilter] = useState<ShiftStatus>("pending");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(15);
@@ -76,6 +87,22 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   const loadKey = `${profile.id}:${team}:${generation}`;
   const current = loaded === loadKey;
   const { shifts, error: shiftError } = parseShifts(days);
+  const validDateChoice = !week || weekIsValid(week, weekNow);
+  const scheduleWeek = weekIsValid(week, weekNow) ? week : weekNow;
+  const sessionKey = `${scheduleWeek}:${view}:${generation}`;
+  const offeredSessions = sessionLoadKey === sessionKey ? sessions.filter(s=>s.phase) : [];
+  useEffect(() => {
+    let alive = true;
+    void rpc("team_attendance_season_plan_sessions", { week: scheduleWeek }).then(result => {
+      if (!alive) return;
+      setSessions(Array.isArray(result) ? result : []);
+      setSessionError(false); setSessionLoadKey(sessionKey);
+    }).catch(() => {
+      if (!alive) return;
+      setSessions([]); setSessionError(true); setSessionLoadKey(sessionKey);
+    });
+    return () => { alive = false; };
+  }, [scheduleWeek, sessionKey]);
 
   useEffect(() => {
     const cancel = new AbortController();
@@ -118,10 +145,30 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
     }));
     setError(""); setDone("Copied to the form. Review it before submitting.");
   }
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveSeasonPlan(ids: string[]) {
+    if (!commitment || !validDateChoice || !weekIsValid(scheduleWeek, weekNow)) return;
+    // Legacy columns remain present for compatibility. The backend validates
+    // and stores the true selected meeting IDs and elapsed minutes.
+    const times = new Intl.DateTimeFormat("en-US",{ timeZone:"America/Denver", hour:"2-digit", minute:"2-digit", hourCycle:"h23" });
+    const selected = offeredSessions.filter(s => ids.includes(s.id));
+    const byDay = new Map<number,{ day:number; start:number; end:number }>();
+    for (const meeting of selected) {
+      const localDate = new Intl.DateTimeFormat("en-US",{ timeZone:"America/Denver", weekday:"short" }).format(new Date(meeting.starts_at));
+      const day = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].indexOf(localDate)+1;
+      const mins = (stamp: string) => { const [h,m] = times.format(new Date(stamp)).split(":").map(Number); return h*60+m; };
+      const start = mins(meeting.starts_at), end = mins(meeting.ends_at);
+      if (end <= start) { setError("This meeting crosses midnight. Please ask leadership to review its times."); return; }
+      const prior = byDay.get(day);
+      byDay.set(day, { day, start: Math.min(prior?.start ?? start,start), end: Math.max(prior?.end ?? end,end) });
+    }
+    await submit(undefined, ids, [...byDay.values()]);
+  }
+  async function submit(event?: FormEvent<HTMLFormElement>, seasonIds?: string[], seasonShifts = shifts) {
+    event?.preventDefault();
+    if (!seasonIds && offeredSessions.length) return;
     if (lock.current || !current || readFailed || !canSubmit || team || pending) return;
-    if (!commitment || !weekIsValid(week, weekNow) || shiftError) {
+    const startWeek = seasonIds ? scheduleWeek : week;
+    if (!commitment || !weekIsValid(startWeek, weekNow) || (!seasonIds && shiftError)) {
       setError(!commitment ? "Choose full-time or part-time." : !weekIsValid(week, weekNow)
         ? "Choose a Monday in the current week or a future week." : shiftError);
       return;
@@ -129,10 +176,10 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
     lock.current = true; setBusy(true); setError(""); setDone("");
     try {
       const { data: result, error } = await supabase!.from(table)
-        .insert({ student_id: profile.id, commitment, effective_week: week, shifts }).select(columns).single();
+        .insert({ student_id: profile.id, commitment, effective_week: startWeek, shifts: seasonShifts, ...(seasonIds ? { season_session_ids: seasonIds } : {}) }).select(columns).single();
       if (error) {
         setError(error.code === "23505" ? "You already have a pending schedule. Refresh to see it."
-          : "Couldn’t confirm the submission. Refresh to check; your form is still here.");
+          : seasonIds ? "Couldn’t submit this week. Refresh the meeting choices or ask leadership to check the schedule." : "Couldn’t confirm the submission. Refresh to check; your form is still here.");
       } else {
         const row = result as Declaration;
         if (row.student_id !== profile.id) throw new Error("Account changed");
@@ -157,25 +204,50 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         if (status === "withdrawn") {
           copyFrom(row);
           setDone("Proposal withdrawn. Edit the copied schedule and submit again.");
-        } else setDone(status === "approved" ? "Schedule approved. Meeting rosters were not changed." : "Changes requested.");
+        } else setDone(status === "approved" ? (row.season_session_ids ? "Season schedule approved. Future regular meetings were updated." : "Schedule approved. Meeting rosters were not changed.") : "Changes requested.");
       }
     } catch { setError("Couldn’t confirm the update. Refresh to see the current status."); }
     finally { lock.current = false; setBusy(false); }
   }
 
+  async function setMeetingPhase(phase: string | null) {
+    if (!canReview || !team || !rosterMeetingId || lock.current) return;
+    lock.current = true; setBusy(true); setDone(""); setError("");
+    try {
+      await rpc("team_attendance_set_season_plan_meeting", { meeting_id: rosterMeetingId, phase });
+      setGeneration(g=>g+1);
+      setDone(phase ? "Meeting added to shift planning." : "Meeting removed from shift planning.");
+    } catch {
+      setError("That meeting could not be changed. Check that it’s still future, optional, and not tied to an approved plan.");
+    } finally { lock.current=false; setBusy(false); }
+  }
   return <div className="att-shift-workspace">
     <div className="att-dashboard-heading">
       <div><h2><CalendarCheck2 size={21} aria-hidden="true"/> Shift schedule</h2>
         <p>Declare your commitment and set the days and times you plan to attend.</p></div>
       <button type="button" className="att-secondary" disabled={!current || busy} onClick={refresh}>Refresh schedules</button>
     </div>
-    <p className="att-muted">Schedules are private to the student and attendance leadership. Approval records the agreement only. It does not change meeting rosters, recorded attendance, or notices.</p>
+    <p className="att-muted">Schedules are private to the student and attendance leadership. Your approved schedule repeats at regular build and competition-season meetings. Actual competitions are scheduled separately. A change is pending until an Admin Lead or mentor approves it.</p>
     {canSubmit && canReview && <div className="att-shift-actions" role="group" aria-label="Schedule view">
       <button className={team ? "att-secondary" : ""} aria-pressed={!team} disabled={busy} onClick={() => changeView("mine")}>My schedule</button>
       <button className={team ? "" : "att-secondary"} aria-pressed={team} disabled={busy} onClick={() => changeView("team")}>Team review</button>
     </div>}
     {error && <p role="alert" className="att-error">{error}</p>}{done && <p role="status" className="att-success">{done}</p>}
     {!current ? <p role="status">Loading schedule declarations…</p> : readFailed ? null : team ? <>
+      <details className="att-panel att-shift-card">
+        <summary>Set up build and competition season meetings</summary>
+        <p>Only mark regular, optional meetings that should use shift plans. Leave competition travel and separately assigned events out.</p>
+        <label>Planning week<input type="date" value={week} min={weekNow} onChange={e=>{setWeek(e.target.value);setRosterMeetingId("");}}/></label>
+        <label>Eligible regular meeting<select value={rosterMeetingId} onChange={e=>setRosterMeetingId(e.target.value)}>
+          <option value="">Choose a meeting</option>
+          {sessionLoadKey === sessionKey && sessions.map(m=><option key={m.id} value={m.id}>{m.title} · {new Date(m.starts_at).toLocaleDateString("en-US",{timeZone:"America/Denver"})}{m.phase ? ` · ${m.phase}` : ""}</option>)}
+        </select></label>
+        <div className="att-shift-actions">
+          <button disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase("build")}>Use for build season</button>
+          <button disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase("competition")}>Use for competition season</button>
+          <button className="att-secondary" disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase(null)}>Remove from shift planning</button>
+        </div>
+      </details>
       <div className="att-panel att-grid">
         <label>Declaration status<select value={filter} onChange={e => { setFilter(e.target.value as ShiftStatus); setLimit(15); }}>
           {Object.entries(statuses).map(([key, value]) => <option key={key} value={key}>{value}</option>)}
@@ -208,6 +280,13 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
           </select></label>
           <label>First week (choose a Monday)<input type="date" required min={weekNow} value={week} onChange={e => setWeek(e.target.value)}/></label>
         </div>
+        {!validDateChoice ? <p className="att-muted">Pick a Monday for the week you’re planning.</p> :
+          sessionLoadKey !== sessionKey ? <p role="status">Loading eligible meetings…</p> :
+          sessionError ? <p className="att-error">Couldn’t load seasonal meetings. Refresh before choosing a plan.</p> :
+          offeredSessions.length ? (commitment ? <SeasonShiftWeek key={sessionKey} week={scheduleWeek} sessions={offeredSessions}
+            commitment={commitment} busy={busy} onPlan={ids=>void saveSeasonPlan(ids)}/> :
+            <p className="att-muted">Choose full-time or part-time to plan this week.</p>) : <>
+        <p className="att-muted">No plan-managed meetings yet. A manual schedule below will not change Attendance.</p>
         <fieldset><legend>Weekly shifts (Mountain Time)</legend>
           <p className="att-muted">Select the days you’ll attend and enter your planned hours. Leave days off unchecked. No personal reasons needed.</p>
           {days.map((day, i) => <div className="att-shift-day" key={weekDays[i]}>
@@ -220,7 +299,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         </fieldset>
         <div className="att-shift-actions"><p><strong>{shiftError ? "—" : minutesLabel(plannedMinutes(shifts))}</strong> planned per week</p>
           <button disabled={busy}>Submit for review</button>
-        </div>
+        </div></>}
       </form>}
       {ownRows.some(row => row.status !== "pending") && <details className="att-panel att-shift-card">
         <summary>Previous declarations</summary>

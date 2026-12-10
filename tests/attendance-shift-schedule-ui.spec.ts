@@ -10,7 +10,7 @@ const proposal: Declaration = {
   reviewed_at:null,decision:null,
 };
 
-async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = []) {
+async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = [], sessions: {id:string;title:string;starts_at:string;ends_at:string;phase:string}[] = []) {
   const id = role === "student" ? student : staff;
   const manager = role !== "student", participant = role !== "mentor";
   const calls: { method:string; body:any }[] = [];
@@ -30,6 +30,7 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
     };
     else if (path === "notification_center") json = {unread:0,attention:[],items:[],has_more:false};
     else if (path === "team_dashboard_context") json = {name:"Synthetic user",role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
+    else if (path === "team_attendance_season_plan_sessions") json = sessions;
     else if (path === "team_attendance_shift_declarations") {
       if (method === "GET") {
         const wanted = url.searchParams.get("student_id");
@@ -39,7 +40,7 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
         calls.push({method,body});
         if (method === "POST") {
           expect(participant).toBe(true);
-          expect(Object.keys(body).sort()).toEqual(["commitment","effective_week","shifts","student_id"]);
+          expect(Object.keys(body).sort()).toEqual(sessions.length ? ["commitment","effective_week","season_session_ids","shifts","student_id"] : ["commitment","effective_week","shifts","student_id"]);
           expect(body.student_id).toBe(id);
           const saved = {...proposal,...body,student_id:id};
           own.push(saved); json = saved;
@@ -101,4 +102,21 @@ test("dual-role Admin Lead reviews others but can't approve their own pending sc
   await page.getByRole("button",{name:"Request changes"}).click();
   await expect(page.getByText("Changes requested.",{exact:true})).toBeVisible();
   expect(calls).toEqual([{method:"PATCH",body:{status:"changes_requested",decision:"check_times"}}]);
+});
+
+test("student chooses actual weekday plus the locked Saturday on a phone", async ({page}) => {
+  await page.setViewportSize({width:390,height:850});
+  const calls=await fixture(page,"student",[],[],[
+    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:00:00Z",phase:"build"},
+    {id:"sat",title:"Saturday shop",starts_at:"2026-12-19T16:00:00Z",ends_at:"2026-12-19T23:00:00Z",phase:"build"},
+  ]);
+  await page.goto("/#attendance/shift-schedule");
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await page.getByLabel("First week (choose a Monday)").fill("2026-12-14");
+  await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeDisabled();
+  await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeChecked();
+  await page.getByRole("checkbox",{name:/Monday shop/}).check();
+  await expect(page.getByRole("status").filter({hasText:"10h 30m of 10h"})).toBeVisible();
+  await page.getByRole("button",{name:"Submit season schedule for review"}).click();
+  await expect.poll(()=>calls[0]?.body?.season_session_ids).toEqual(["mon","sat"]);
 });

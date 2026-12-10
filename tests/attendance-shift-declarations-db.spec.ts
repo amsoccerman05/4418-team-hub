@@ -39,10 +39,18 @@ test.beforeEach(async () => {
     create function team_attendance_private.participant() returns boolean language sql stable set search_path='' as $$
       select coalesce(team_attendance_private.role() in ('student','project_lead','lead','admin_lead'), false)
     $$;
-    create table public.team_attendance(status text);
-    insert into public.team_attendance values ('unchanged');
+    create function team_attendance_private.is_participant(person uuid) returns boolean language sql stable security definer set search_path='' as $$
+      select exists(select 1 from public.profiles where active and id=person and role in ('student','project_lead','lead','admin_lead'))
+    $$;
+    create table public.team_meetings(id uuid primary key,title text,meeting_type text,requirement text,status text,starts_at timestamptz,ends_at timestamptz);
+    create table public.team_meeting_members(meeting_id uuid,student_id uuid,required boolean, primary key(meeting_id,student_id));
+    create table public.team_attendance(status text,id uuid default gen_random_uuid(),meeting_id uuid,student_id uuid,
+      physical_status text default 'pending',review_status text default 'not_required',checked_in_at timestamptz,left_at timestamptz,notice_at timestamptz,reviewed_at timestamptz,version integer default 1);
+    create table public.team_attendance_strikes(attendance_id uuid);
+    insert into public.team_attendance(status) values ('unchanged');
   `);
   await db.exec(readFileSync(migration,"utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261210031500_attendance_season_shift_plans.sql","utf8"));
 });
 test.afterEach(() => db.close());
 
@@ -116,4 +124,75 @@ test("weekly input uses Mountain Monday and does not auto-enforce commitment hou
     {...row,id:"c",effective_week:"2027-01-18"},{...row,id:"d",effective_week:"2027-01-18",submitted_at:"2026-12-10T19:00:00Z"}],"2027-01-11");
   expect(result.current?.id).toBe("a");
   expect(result.upcoming.map(r => r.id)).toEqual(["d"]);
+});
+
+const nextWeek = `(${thisWeek}+7)`;
+const seasonInsert = (sessions: string[], commitment = "part_time") => db.query<any>(
+  `insert into ${table}(commitment,effective_week,shifts,season_session_ids)
+   values ($1,${nextWeek},$2,$3::uuid[]) returning id,status,season_planned_minutes`,
+  [commitment, JSON.stringify(fixtureShifts), `{${sessions.join(",")}}`]);
+async function seedMeetings() {
+  await db.exec(`reset role;
+    insert into public.team_meetings
+    select ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,
+      'Synthetic '||n, case when n=14 then 'offseason' else 'other' end,
+      case when n=15 then 'selected' else 'optional' end, 'draft',
+      (${nextWeek}+ day + begin_at) at time zone 'America/Denver',
+      (${nextWeek}+ day + end_at) at time zone 'America/Denver'
+    from (values (10,0,time '17:30',time '21:00'), (11,1,time '17:30',time '21:00'),
+      (12,3,time '17:30',time '21:00'), (13,5,time '09:00',time '16:00'),
+      (14,2,time '17:30',time '21:00'), (15,4,time '17:30',time '21:00'),
+      (16,6,time '09:00',time '16:00'), (17,7,time '17:30',time '21:00'), (18,8,time '17:30',time '21:00'), (19,7,time '14:00',time '16:00')) r(n,day,begin_at,end_at);
+    insert into public.team_meeting_members
+      select id,'${id(1)}',requirement='selected' or meeting_type='offseason' from public.team_meetings;
+    insert into public.team_attendance(meeting_id,student_id,review_status)
+      select meeting_id,student_id,case when required then 'none' else 'not_required' end from public.team_meeting_members;`);
+  await as(3);
+  for (const n of [10,11,12,13,17]) await db.query("select public.team_attendance_set_season_plan_meeting($1,'build')",[id(n)]);
+}
+const memberships = async () => {
+  await db.exec("reset role");
+  return (await db.query("select meeting_id,required from public.team_meeting_members order by meeting_id")).rows;
+};
+test("approved seasonal selections update only this student's untouched eligible future meetings", async () => {
+  await seedMeetings();
+  await as(1);
+  const visible = (await db.query<any>(`select public.team_attendance_season_plan_sessions(${nextWeek}) as sessions`)).rows[0].sessions;
+  expect(visible.map((m:any)=>m.id)).toEqual([id(10),id(11),id(12),id(13)]);
+  expect(Object.keys(visible[0]).sort()).toEqual(["ends_at","id","phase","starts_at","title"]);
+  const plan = (await seasonInsert([id(10),id(13)])).rows[0];
+  expect(plan.season_planned_minutes).toBe(630);
+  expect((await memberships()).slice(0,4).map((r:any)=>r.required)).toEqual([false,false,false,false]);
+  await as(4);
+  await db.query(`update ${table} set status='approved' where id=$1`,[plan.id]);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
+  expect((await db.query("select review_status from public.team_attendance where meeting_id=$1",[id(11)])).rows).toEqual([{review_status:"not_required"}]);
+  await as(3);
+  await db.query("select public.team_attendance_set_season_plan_meeting($1,'competition')",[id(18)]);
+  await db.query("select public.team_attendance_set_season_plan_meeting($1,'competition')",[id(19)]);
+  expect((await memberships()).find((r:any)=>r.meeting_id===id(18))).toMatchObject({required:false});
+  expect((await memberships()).find((r:any)=>r.meeting_id===id(19))).toMatchObject({required:true});
+  await as(1);
+  const revise = (await seasonInsert([id(11),id(13)])).rows[0];
+  await as(3);
+  await db.query(`update ${table} set status='approved' where id=$1`,[revise.id]);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([false,true,false,true,true,true,false,false,true,false]);
+});
+test("seasonal plans reject out-of-scope IDs and preserve a previously approved plan if the week has opened", async () => {
+  await seedMeetings();
+  for (const n of [14,15,16]) await expect(db.query("select public.team_attendance_set_season_plan_meeting($1,'build')",[id(n)])).rejects.toThrow(/future optional regular/);
+  await as(1);
+  await expect(db.query("select public.team_attendance_set_season_plan_meeting($1,'build')",[id(10)])).rejects.toThrow(/leadership required/);
+  await expect(seasonInsert([id(10),id(13),id(14)])).rejects.toThrow(/not available/);
+  await expect(seasonInsert([id(10)])).rejects.toThrow(/Saturday/);
+  await expect(seasonInsert([id(10),id(13)],"full_time")).rejects.toThrow(/weekly target/);
+  const plan = (await seasonInsert([id(10),id(13)])).rows[0];
+  await as(3);
+  await db.query(`update ${table} set status='approved' where id=$1`,[plan.id]);
+  await as(1);
+  const revision = (await seasonInsert([id(11),id(13)])).rows[0];
+  await db.exec(`reset role; update public.team_meetings set status='open' where id='${id(10)}';`);
+  await as(3);
+  await expect(db.query(`update ${table} set status='approved' where id=$1`,[revision.id])).rejects.toThrow(/planning week has begun/);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
 });
