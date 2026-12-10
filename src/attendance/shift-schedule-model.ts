@@ -1,5 +1,18 @@
 import type { Data, Profile } from "./service";
 export const weekDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+// Standard build-season hours in Mountain Time. Actual rostered meetings
+// supply their own times; these defaults only fill the manual declaration.
+const regularHours = {1: [1050, 1260], 2: [1050, 1260], 4: [1050, 1260], 5: [1050, 1260], 6: [540, 960]} as const;
+export const isRegularShiftDay = (day: number): day is keyof typeof regularHours =>
+  Object.prototype.hasOwnProperty.call(regularHours, day);
+export function defaultShiftDrafts(): ShiftDraft[] {
+  return weekDays.map((_, i) => {
+    const day = i + 1;
+    const times = isRegularShiftDay(day) ? regularHours[day] : null;
+    return { checked: false, start: times ? inputTime(times[0]) : "", end: times ? inputTime(times[1]) : "" };
+  });
+}
+
 export const commitments = { full_time: "Full-time", part_time: "Part-time" } as const;
 export const decisions = { check_hours: "Review your weekly hours", check_times: "Review your selected days or times", talk_to_mentor: "Talk with a mentor before resubmitting" } as const;
 export const statuses = { pending: "Pending review", approved: "Approved", changes_requested: "Changes requested", withdrawn: "Withdrawn" } as const;

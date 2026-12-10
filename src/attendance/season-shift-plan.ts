@@ -1,16 +1,20 @@
-import { currentWeek, type Commitment } from "./shift-schedule-model";
+import { currentWeek, isRegularShiftDay, type Commitment } from "./shift-schedule-model";
 
 export type SeasonSession = { id: string; title: string; starts_at: string; ends_at: string; phase?: "build" | "competition" | null };
 export const requiredMinutes: Record<Commitment, number> = { full_time: 960, part_time: 600 };
 
 const localDay = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Denver" });
+export const meetingDay = (stamp: string | number) => {
+  const date = new Date(stamp);
+  return Number.isFinite(date.getTime()) ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(localDay.format(date)) + 1 : 0;
+};
 export function seasonPlan(week: string, sessions: SeasonSession[], weekdaySelection: ReadonlySet<string>, commitment: Commitment) {
   const meetings = sessions.flatMap(meeting => {
     const start = Date.parse(meeting.starts_at), end = Date.parse(meeting.ends_at);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || currentWeek(new Date(start)) !== week) return [];
-    const day = localDay.format(start);
-    if (day === "Sun") return [];
-    return [{ ...meeting, start, end, saturday: day === "Sat" }];
+    const day = meetingDay(start);
+    if (!isRegularShiftDay(day)) return [];
+    return [{ ...meeting, start, end, saturday: day === 6 }];
   }).sort((a,b) => a.start - b.start || a.id.localeCompare(b.id));
   const unique = [...new Map(meetings.map(m => [m.id, m])).values()];
   const selected = unique.filter(m => m.saturday || weekdaySelection.has(m.id));

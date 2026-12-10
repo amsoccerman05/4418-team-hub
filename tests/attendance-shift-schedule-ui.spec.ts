@@ -67,9 +67,19 @@ test("student submits a private part-time proposal on a phone and can withdraw t
   await expect(page.getByRole("button",{name:"Team review"})).toHaveCount(0);
   await page.getByLabel("Participation commitment").selectOption("part_time");
   await page.getByLabel("First week").fill("2027-01-11");
+  for (const day of ["Wednesday", "Sunday"]) {
+    await expect(page.getByRole("checkbox",{name:day,exact:true})).toHaveCount(0);
+  }
+  for (const day of ["Monday", "Tuesday", "Thursday", "Friday"]) {
+    const checkbox = page.getByRole("checkbox",{name:day,exact:true});
+    await checkbox.check();
+    await expect(page.getByLabel(day + " start")).toHaveValue("17:30");
+    await expect(page.getByLabel(day + " end")).toHaveValue("21:00");
+    await checkbox.uncheck();
+  }
   await page.getByRole("checkbox",{name:"Saturday",exact:true}).check();
-  await page.getByLabel("Saturday start").fill("09:00");
-  await page.getByLabel("Saturday end").fill("16:00");
+  await expect(page.getByLabel("Saturday start")).toHaveValue("09:00");
+  await expect(page.getByLabel("Saturday end")).toHaveValue("16:00");
   await expect(page.getByText("7h",{exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("button",{name:"Submit for review"}).click();
@@ -107,7 +117,9 @@ test("dual-role Admin Lead reviews others but can't approve their own pending sc
 test("student chooses actual weekday plus the locked Saturday on a phone", async ({page}) => {
   await page.setViewportSize({width:390,height:850});
   const calls=await fixture(page,"student",[],[],[
-    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:00:00Z",phase:"build"},
+    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:30:00Z",phase:"build"},
+    {id:"wed",title:"Wednesday special",starts_at:"2026-12-17T00:30:00Z",ends_at:"2026-12-17T04:00:00Z",phase:"build"},
+    {id:"sun",title:"Sunday special",starts_at:"2026-12-20T16:00:00Z",ends_at:"2026-12-20T23:00:00Z",phase:"build"},
     {id:"sat",title:"Saturday shop",starts_at:"2026-12-19T16:00:00Z",ends_at:"2026-12-19T23:00:00Z",phase:"build"},
   ]);
   await page.goto("/#attendance/shift-schedule");
@@ -115,8 +127,11 @@ test("student chooses actual weekday plus the locked Saturday on a phone", async
   await page.getByLabel("First week (choose a Monday)").fill("2026-12-14");
   await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeDisabled();
   await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeChecked();
-  await page.getByRole("checkbox",{name:/Monday shop/}).check();
-  await expect(page.getByRole("status").filter({hasText:"10h 30m of 10h"})).toBeVisible();
+  await expect(page.getByText(/Wednesday special|Sunday special/)).toHaveCount(0);
+  const monday = page.getByRole("checkbox",{name:/Monday shop/});
+  await expect(monday).toHaveAccessibleName(/5:30 PM to 9:30 PM/);
+  await monday.check();
+  await expect(page.getByRole("status").filter({hasText:"11h of 10h"})).toBeVisible();
   await page.getByRole("button",{name:"Submit season schedule for review"}).click();
   await expect.poll(()=>calls[0]?.body?.season_session_ids).toEqual(["mon","sat"]);
 });

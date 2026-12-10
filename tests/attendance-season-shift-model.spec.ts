@@ -5,14 +5,16 @@ const meeting = (id: string, starts_at: string, ends_at: string) => ({id,title:i
 const sessions = [
   meeting("mon","2027-01-12T00:30:00Z","2027-01-12T04:00:00Z"),
   meeting("tue","2027-01-13T00:30:00Z","2027-01-13T04:00:00Z"),
+  meeting("wed","2027-01-14T00:30:00Z","2027-01-14T04:00:00Z"),
   meeting("thu","2027-01-15T00:30:00Z","2027-01-15T04:00:00Z"),
   meeting("sat","2027-01-16T16:00:00Z","2027-01-16T23:00:00Z"),
   meeting("sun","2027-01-17T16:00:00Z","2027-01-17T23:00:00Z"),
   meeting("next-week","2027-01-19T00:30:00Z","2027-01-19T04:00:00Z"),
 ];
 test("both commitments include the Mountain Saturday and count only the selected week", () => {
-  const selected = new Set(["mon","next-week","sun"]);
+  const selected = new Set(["mon","next-week","wed","sun"]);
   const part = seasonPlan("2027-01-11",sessions,selected,"part_time");
+  expect(part.meetings.map(s=>s.id)).toEqual(["mon","tue","thu","sat"]);
   expect(part.selected.map(s=>s.id)).toEqual(["mon","sat"]);
   expect(part.minutes).toBe(630);
   expect(part.missing).toBe(0);
