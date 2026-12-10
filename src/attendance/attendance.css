@@ -771,3 +771,12 @@
  .att-data-time-card { padding: 7px }
  .att-data-chart li { grid-template-columns: auto minmax(22px,1fr) auto }
 }
+
+.att-data-comparison h3 { margin: 0 0 4px }
+.att-data-comparison-controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: end }
+.att-data-comparison-controls p { margin: 0 }
+.att-data-comparison-bar { width: min(100%,9rem); height: 5px; border-radius: 999px; overflow: hidden; background: var(--suite-subtle,var(--suite-border)); margin-top: 7px }
+.att-data-comparison-bar span { display: block; height: 100%; background: var(--suite-primary) }
+.att-data-comparison-quality { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: 10px }
+.att-data-comparison-quality .att-panel { margin: 0; padding: 11px }
+.att-data-comparison-quality h4,.att-data-comparison-quality p { margin: 0 }
