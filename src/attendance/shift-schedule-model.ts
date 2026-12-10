@@ -10,7 +10,7 @@ export type Shift = { day: number; start: number; end: number };
 export type ShiftDraft = { checked: boolean; start: string; end: string };
 export type Declaration = {
   id: string; student_id: string; commitment: Commitment; effective_week: string; shifts: Shift[];
-  status: ShiftStatus; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
+  status: ShiftStatus; season_session_ids?: string[] | null; season_planned_minutes?: number | null; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
 };
 
 export const maySubmitShifts = (p: Profile, data: Data) =>
