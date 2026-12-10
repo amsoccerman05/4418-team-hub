@@ -1,3 +1,4 @@
+import type { MeetingOpening } from "./attendanceTiming";
 import { createSuiteClient } from "../suite-auth";
 import { checkInResult } from "./checkInResult";
 const url = import.meta.env?.VITE_SUPABASE_URL;
@@ -172,6 +173,22 @@ export async function loadData(manager: boolean): Promise<Data> {
     members,
     history: [],
   };
+}
+// Dashboard-only: use the existing leadership audit view. Project only the
+// meeting ID and timestamp of an actual closed-to-open check-in transition.
+export async function loadMeetingOpenings(signal: AbortSignal): Promise<MeetingOpening[]> {
+  if (!supabase) throw new Error("Attendance is not configured.");
+  const rows: MeetingOpening[] = [];
+  for (let from = 0; ; from += 500) {
+    const { data, error } = await supabase.from("team_attendance_history")
+      .select("meeting_id,performed_at")
+      .eq("entity", "team_meetings").eq("action", "UPDATE").is("student_id", null)
+      .eq("before_data->>check_in_open", "false").eq("after_data->>check_in_open", "true")
+      .order("id").range(from, from + 499).abortSignal(signal);
+    if (error) throw error;
+    rows.push(...(data as MeetingOpening[]));
+    if (data.length < 500) return rows;
+  }
 }
 export async function loadHistory(meetingId: string, studentId?: string) {
   let query = supabase!

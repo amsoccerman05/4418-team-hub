@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { BarChart3 } from "lucide-react";
-import { label, type Data } from "./service";
+import { BarChart3, Clock, LogOut } from "lucide-react";
+import { label, loadMeetingOpenings, type Data } from "./service";
 import { buildAttendanceData, mountainDate, rate, shiftDay, type AttendanceTotals, type Period } from "./dataDashboard";
+
+import { buildAttendanceTiming, type AttendanceTiming, type MeetingOpening } from "./attendanceTiming";
 
 const stamp = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Denver", dateStyle: "medium", timeStyle: "short",
@@ -73,6 +75,54 @@ function WeeklyChart({ weeks, period }: { weeks: ReturnType<typeof buildAttendan
   </figure>;
 }
 
+function TimingChart({ timing, openingState, retry }: {
+  timing: AttendanceTiming; openingState: "loading" | "loaded" | "error"; retry: () => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const weeks = [...timing.byWeek];
+  const rows = (showAll ? weeks : weeks.slice(0, 12)).reverse();
+  const { overall } = timing;
+  const lateReady = openingState === "loaded" && overall.comparable > 0;
+  const maximum = Math.max(1, ...rows.map(([, t]) => Math.max(t.late, t.early)));
+  return <section className="att-data-timing" aria-label="Arrival and departure timing">
+    <div className="att-data-timing-heading">
+      <h3>Arrival and departure timing</h3>
+      <p className="att-muted">Recorded student visits at finalized meetings. These counts don’t change attendance status or notices.</p>
+    </div>
+    <dl className="att-data-timing-cards">
+      <div className="att-data-time-card att-data-time-late">
+        <dt><Clock size={17} aria-hidden="true"/> Late arrivals</dt>
+        <dd>{lateReady ? overall.late : "—"}</dd>
+        <small>{lateReady ? `${timing.lateStudents} distinct students · ` : ""}15+ min after check-in first opened</small>
+      </div>
+      <div className="att-data-time-card att-data-time-early">
+        <dt><LogOut size={17} aria-hidden="true"/> Early departures</dt>
+        <dd>{overall.checkouts ? overall.early : "—"}</dd>
+        <small>{overall.checkouts ? `${timing.earlyStudents} distinct students · ` : ""}Checked out before the scheduled end</small>
+      </div>
+    </dl>
+    {openingState === "loading" ? <p className="att-muted" role="status">Loading check-in opening times…</p> :
+      openingState === "error" ? <p className="att-muted">Check-in opening times are unavailable. <button className="att-secondary" onClick={retry}>Retry</button></p> :
+      <p className="att-muted">{overall.comparable} of {overall.checkIns} recorded check-ins could be compared to an opening time. {overall.checkouts} had a valid checkout.</p>}
+    {rows.length > 0 && <ol className="att-data-timing-weeks" aria-label="Timing counts by week">
+      {rows.map(([week, t]) => <li key={week}>
+        <time dateTime={week}>{formatDay(week)}</time>
+        <div className="att-data-timing-bars" aria-hidden="true">
+          <div><span className="att-data-timing-late-bar" style={{ width: 100 * t.late / maximum + "%" }}/></div>
+          <div><span className="att-data-timing-early-bar" style={{ width: 100 * t.early / maximum + "%" }}/></div>
+        </div>
+        <span className="att-data-timing-values">
+          <span>{openingState === "loaded" && t.comparable ? t.late : "—"} late</span>
+          <span>{t.checkouts ? t.early : "—"} early</span>
+        </span>
+      </li>)}
+    </ol>}
+    {weeks.length > 12 && <button className="att-secondary" aria-expanded={showAll} onClick={() => setShowAll(v => !v)}>
+      {showAll ? "Show latest 12 timing weeks" : `Show all ${weeks.length} timing weeks`}
+    </button>}
+  </section>;
+}
+
 function Table({ title, headers, children }: { title: string; headers: string[]; children: ReactNode }) {
   return <div className="att-data-scroll" role="region" aria-label={title} tabIndex={0}>
     <table aria-label={title}><thead><tr>{headers.map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
@@ -86,7 +136,7 @@ function RowTotals({ t }: { t: AttendanceTotals }) {
     <td>{t.requests}</td><td>{t.missingCheckout}</td><td>{t.incomplete}</td><td>{t.activeNotices}</td></>;
 }
 const breakdownHeaders = ["Required rate", "Attended / counted", "Absent", "Excused", "Optional visits",
-  "Late", "Left early", "Recorded time", "Pending requests", "Missing checkouts", "Incomplete", "Notices"];
+  "Marked late", "Marked left early", "Recorded time", "Pending requests", "Missing checkouts", "Incomplete", "Notices"];
 const qualityHeaders = ["Meeting", "Roster", "Outcome", "Physical status", "Request decision", "Check-in", "Checkout", "Notices"];
 
 export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; openMeeting: (id: string) => void }) {
@@ -112,6 +162,20 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
   const rangeInvalid = !!period.from && !!period.to && period.from > period.to;
   const out = useMemo(() => buildAttendanceData(data, period, now), [data, period, now]);
   const { overall } = out;
+  const [openingResult, setOpeningResult] = useState<{ forData: Data; rows: MeetingOpening[] | null }>();
+  const [openingAttempt, setOpeningAttempt] = useState(0);
+  useEffect(() => {
+    const control = new AbortController();
+    void loadMeetingOpenings(control.signal).then(rows => {
+      if (!control.signal.aborted) setOpeningResult({ forData: data, rows });
+    }).catch(() => {
+      if (!control.signal.aborted) setOpeningResult({ forData: data, rows: null });
+    });
+    return () => control.abort();
+  }, [data, openingAttempt]);
+  const openingRows = openingResult?.forData === data ? openingResult.rows : undefined;
+  const openingState = openingRows === undefined ? "loading" : openingRows === null ? "error" : "loaded";
+  const timing = useMemo(() => buildAttendanceTiming(data, out.meetings.map(row => row.meeting), openingRows ?? []), [data, out, openingRows]);
   const types = [...new Set(data.meetings.map(m => m.meeting_type))].sort();
   const update = (patch: Partial<Period>) => { setPeriod(p => ({ ...p, ...patch })); setLimit(20); setSelectedId(""); setMeetingId(""); };
   const members = out.members.filter(m => m.name.toLowerCase().includes(query.trim().toLowerCase()));
@@ -126,12 +190,13 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
     return searchWords.every(word => terms.includes(word));
   });
   const activeMeeting = meetingMatches.find(({ meeting }) => meeting.id === meetingId);
+  const meetingTiming = activeMeeting ? timing.byMeeting.get(activeMeeting.meeting.id) : undefined;
   const activeIndex = meetingMatches.findIndex(({ meeting }) => meeting.id === meetingId);
   const count = section === "weeks" ? out.weekly.length : section === "meetings" ? meetingMatches.length : members.length;
   return <div className="att-data">
     <div className="att-dashboard-heading">
       <div><h2><BarChart3 size={22} aria-hidden="true"/> Attendance data</h2>
-        <p>See what was counted, what was optional, and what still needs review.</p></div>
+        <p>See who showed up, when they arrived or left, and what still needs review.</p></div>
       <span className="att-badge">Private leadership view</span>
     </div>
     <section className="att-panel" aria-label="Attendance data filters">
@@ -205,7 +270,8 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
                 ["Excused", activeMeeting.totals.excused], ["Optional visits", activeMeeting.totals.optionalVisits],
                 ["Recorded time", duration(activeMeeting.totals.minutes)], ["Pending requests", activeMeeting.totals.requests],
                 ["Missing checkouts", activeMeeting.totals.missingCheckout], ["Incomplete records", activeMeeting.totals.incomplete],
-                ["Late", activeMeeting.totals.late], ["Left early", activeMeeting.totals.early],
+                ["Late (15+ min after opening)", openingState === "loaded" && meetingTiming?.comparable ? meetingTiming.late : "—"],
+                ["Early (before scheduled end)", meetingTiming?.checkouts ? meetingTiming.early : "—"],
                 ["Notices", activeMeeting.totals.activeNotices],
               ].map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
             </dl>
@@ -220,7 +286,10 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         </label>}
         {!count ? <p className="att-empty">{section === "members" && query ? "No matching members." : section === "meetings" ? "No matching meetings. Try a different search or date range." : "No records match these filters."}</p> :
           section === "weeks" ? <>
-            <WeeklyChart key={`${period.from}/${period.to}/${period.meetingType}`} weeks={out.weekly} period={period}/>
+            <div className="att-data-chart-grid" key={`${period.from}/${period.to}/${period.meetingType}`}>
+              <WeeklyChart weeks={out.weekly} period={period}/>
+              <TimingChart timing={timing} openingState={openingState} retry={() => { setOpeningResult(undefined); setOpeningAttempt(v => v + 1); }}/>
+            </div>
             <details className="att-data-method" open={showWeeklyTable} onToggle={e => setShowWeeklyTable(e.currentTarget.open)}>
               <summary>Weekly data table</summary>
               {showWeeklyTable && <Table title="Weekly attendance trend" headers={["Week of", ...breakdownHeaders]}>
@@ -275,7 +344,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
       </details>
       <details className="att-panel att-data-method"><summary>How these numbers are counted</summary>
         <p>The attendance rate counts recorded present, late, or early departures against recorded absences on finalized, individually required meeting rosters. Excused, optional, pending, and incomplete records stay out of that rate. A required slot with missing data is not an absence.</p>
-        <p>Recorded time is the difference between actual check-in and checkout at finalized meetings, including optional visits. It does not estimate missing time or measure compliance with a weekly commitment. Late and early counts follow saved statuses for counted attendance.</p>
+        <p>Recorded time is the difference between actual check-in and checkout at finalized meetings, including optional visits. It does not estimate missing time or measure compliance with a weekly commitment. The detailed tables’ “Marked late” and “Marked left early” columns follow saved statuses. The timing chart uses recorded timestamps instead: 15 minutes or more after the first logged opening, or checkout before the scheduled end. Missing timestamps are not guessed.</p>
         <p>Notices show unrescinded and rescinded totals tied to the selected meetings, not the current policy-year balance. For policy follow-ups, use <a href="#attendance/strikes">Attendance Notices</a>.</p>
       </details>
     </>}

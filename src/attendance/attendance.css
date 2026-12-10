@@ -727,3 +727,47 @@
  .att-data-chart li { gap: 7px }
  .att-data-chart-value strong { display: block; margin: 0 }
 }
+
+.att-data .att-dashboard-heading {
+ padding: 18px 20px; border: 1px solid var(--suite-border); border-radius: 14px;
+ background: linear-gradient(120deg, var(--suite-info-bg), var(--suite-surface) 72%);
+}
+.att-data .att-dashboard-heading h2 svg { color: var(--suite-primary); flex: none }
+.att-data-metrics > .att-panel { border-top: 3px solid var(--suite-primary); border-radius: 11px }
+.att-data-chart-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-bottom: 18px }
+.att-data-chart-grid > * {
+ min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--suite-border); border-radius: 12px;
+ background: var(--suite-surface-muted, var(--suite-surface));
+}
+.att-data-chart figcaption p + p { margin-top: 6px }
+.att-data-chart li + li,.att-data-timing-weeks li + li { border-top: 1px solid var(--suite-border); padding-top: 9px }
+.att-data-bar { height: 16px }
+.att-data-timing-heading h3 { margin: 0 0 4px }
+.att-data-timing-heading p { margin: 0 }
+.att-data-timing-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 14px 0 }
+.att-data-time-card { padding: 10px; border: 1px solid var(--suite-border); border-radius: 9px }
+.att-data-time-late { background: var(--suite-warning-bg) }
+.att-data-time-early { background: var(--suite-info-bg) }
+.att-data-time-card dt { display: flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 700 }
+.att-data-time-card dt svg { flex: none }
+.att-data-time-late dt svg { color: var(--suite-warning) }
+.att-data-time-early dt svg { color: var(--suite-primary) }
+.att-data-time-card dd { font-size: 1.65rem; font-weight: 750; margin: 4px 0; font-variant-numeric: tabular-nums }
+.att-data-time-card small { display: block; font-size: .75rem; color: var(--suite-muted) }
+.att-data-timing-weeks { display: grid; gap: 9px; list-style: none; padding: 0; margin: 12px 0 }
+.att-data-timing-weeks li { display: grid; grid-template-columns: auto minmax(24px,1fr) auto; align-items: center; gap: 8px; font-size: .8rem }
+.att-data-timing-weeks time { white-space: nowrap }
+.att-data-timing-bars,.att-data-timing-values { display: grid; gap: 3px }
+.att-data-timing-bars > div { background: var(--suite-subtle, var(--suite-border)); border-radius: 7px; overflow: hidden; height: 9px }
+.att-data-timing-bars span { display: block; height: 100%; border-radius: inherit }
+.att-data-timing-late-bar { background: var(--suite-warning) }
+.att-data-timing-early-bar { background: var(--suite-primary) }
+.att-data-timing-values { text-align: right; font-variant-numeric: tabular-nums }
+@media (min-width: 1050px) { .att-data-chart-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) } }
+@media (max-width: 460px) {
+ .att-data .att-dashboard-heading,.att-data-chart-grid > * { padding: 11px }
+ .att-data .att-dashboard-heading { flex-wrap: wrap }
+ .att-data-timing-cards { gap: 6px }
+ .att-data-time-card { padding: 7px }
+ .att-data-chart li { grid-template-columns: auto minmax(22px,1fr) auto }
+}
