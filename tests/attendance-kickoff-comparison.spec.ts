@@ -31,7 +31,8 @@ test("kickoff rates preserve separate coverage and exclude other dates or meetin
 test("Home notice summary uses the existing midnight boundary without changing any rows", async () => {
   const db=new PGlite();
   try {
-    await db.exec(`create schema team_attendance_private;
+    await db.exec(`create role mock_home_authenticated;
+      create schema team_attendance_private;
       create function team_attendance_private.notice_window_start(as_of timestamptz) returns timestamptz language sql immutable as $$
         select case when as_of >= '2027-01-09 07:00:00+00' then timestamptz '2027-01-09 07:00:00+00'
         else timestamptz '2026-01-01 00:00:00+00' end
