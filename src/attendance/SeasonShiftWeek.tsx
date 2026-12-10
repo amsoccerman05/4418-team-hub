@@ -33,10 +33,13 @@ export function SeasonShiftWeek({ week, sessions, commitment, onPlan, busy }: {
           </label>
         </li>)}
       </ul>}
-    <p className="att-season-shift-total" role="status"><strong>{minutesLabel(plan.minutes)} of {minutesLabel(plan.target)}</strong> planned
-      {plan.missing > 0 ? ` · ${minutesLabel(plan.missing)} below your target` : " · Target met"}</p>
-    {shortWeek && plan.meetings.length > 0 && <p className="att-muted">This week needs leadership review because there’s no Saturday meeting or not enough scheduled hours.</p>}
-    <button type="button" disabled={busy || !plan.selected.length || (!shortWeek && plan.missing > 0)}
-      onClick={() => onPlan(plan.selected.map(m => m.id))}>Submit season schedule for review</button>
+    <div className="att-season-shift-summary" data-target-met={plan.missing === 0}>
+      <p className="att-season-shift-total" role="status"><strong>{minutesLabel(plan.minutes)} of {minutesLabel(plan.target)}</strong> planned
+        {plan.missing > 0 ? ` · ${minutesLabel(plan.missing)} below your target` : " · Target met"}</p>
+      <progress value={Math.min(plan.minutes, plan.target)} max={plan.target} aria-hidden="true"/>
+      {shortWeek && plan.meetings.length > 0 && <p className="att-muted">This week needs leadership review because there’s no Saturday meeting or not enough scheduled hours.</p>}
+      <button type="button" disabled={busy || !plan.selected.length || (!shortWeek && plan.missing > 0)}
+        onClick={() => onPlan(plan.selected.map(m => m.id))}>Submit season schedule for review</button>
+    </div>
   </fieldset>;
 }

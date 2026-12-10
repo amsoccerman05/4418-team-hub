@@ -24,3 +24,19 @@
 @media(prefers-reduced-motion:reduce) { .hub-nav a { transition:none; } }
 
 .hub-nav a.hub-nav-return { margin-top:20px; border-top:1px solid var(--suite-border); border-radius:0; padding-top:16px; }
+
+/* Team Hub only: a quieter frame for the workspace. */
+.hub-shell:not(.planning-shell) {
+  background: radial-gradient(ellipse at 88% 0%, var(--suite-info-bg), transparent 36rem), var(--suite-background);
+}
+.hub-nav nav { gap: 6px; }
+.hub-nav a { border-radius: 9px; }
+.hub-nav a[aria-current=page] {
+  box-shadow: inset 3px 0 0 var(--suite-primary), inset 0 0 0 1px color-mix(in srgb, var(--suite-primary) 18%, transparent);
+}
+.hub-nav a[aria-current=page] svg { color: var(--suite-primary); }
+.hub-nav-meta { background: var(--suite-secondary); border: 1px solid var(--suite-border); border-radius: 10px; padding: 12px; }
+.hub-shell:not(.planning-shell) footer { border-top: 1px solid var(--suite-border); }
+@media (max-width: 760px) {
+  .hub-nav .hub-menu { width: 100%; }
+}
