@@ -142,13 +142,13 @@ async function seedMeetings() {
     from (values (10,0,time '17:30',time '21:00'), (11,1,time '17:30',time '21:00'),
       (12,3,time '17:30',time '21:00'), (13,5,time '09:00',time '16:00'),
       (14,2,time '17:30',time '21:00'), (15,4,time '17:30',time '21:00'),
-      (16,6,time '09:00',time '16:00')) r(n,day,begin_at,end_at);
+      (16,6,time '09:00',time '16:00'), (17,7,time '17:30',time '21:00'), (18,8,time '17:30',time '21:00'), (19,7,time '14:00',time '16:00')) r(n,day,begin_at,end_at);
     insert into public.team_meeting_members
       select id,'${id(1)}',requirement='selected' or meeting_type='offseason' from public.team_meetings;
     insert into public.team_attendance(meeting_id,student_id,review_status)
       select meeting_id,student_id,case when required then 'none' else 'not_required' end from public.team_meeting_members;`);
   await as(3);
-  for (const n of [10,11,12,13]) await db.query("select public.team_attendance_set_season_plan_meeting($1,'build')",[id(n)]);
+  for (const n of [10,11,12,13,17]) await db.query("select public.team_attendance_set_season_plan_meeting($1,'build')",[id(n)]);
 }
 const memberships = async () => {
   await db.exec("reset role");
@@ -163,15 +163,20 @@ test("approved seasonal selections update only this student's untouched eligible
   const plan = (await seasonInsert([id(10),id(13)])).rows[0];
   expect(plan.season_planned_minutes).toBe(630);
   expect((await memberships()).slice(0,4).map((r:any)=>r.required)).toEqual([false,false,false,false]);
-  await as(3);
+  await as(4);
   await db.query(`update ${table} set status='approved' where id=$1`,[plan.id]);
-  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false]);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
   expect((await db.query("select review_status from public.team_attendance where meeting_id=$1",[id(11)])).rows).toEqual([{review_status:"not_required"}]);
+  await as(3);
+  await db.query("select public.team_attendance_set_season_plan_meeting($1,'competition')",[id(18)]);
+  await db.query("select public.team_attendance_set_season_plan_meeting($1,'competition')",[id(19)]);
+  expect((await memberships()).find((r:any)=>r.meeting_id===id(18))).toMatchObject({required:false});
+  expect((await memberships()).find((r:any)=>r.meeting_id===id(19))).toMatchObject({required:true});
   await as(1);
   const revise = (await seasonInsert([id(11),id(13)])).rows[0];
   await as(3);
   await db.query(`update ${table} set status='approved' where id=$1`,[revise.id]);
-  expect((await memberships()).map((r:any)=>r.required)).toEqual([false,true,false,true,true,true,false]);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([false,true,false,true,true,true,false,false,true,false]);
 });
 test("seasonal plans reject out-of-scope IDs and preserve a previously approved plan if the week has opened", async () => {
   await seedMeetings();
@@ -189,5 +194,5 @@ test("seasonal plans reject out-of-scope IDs and preserve a previously approved 
   await db.exec(`reset role; update public.team_meetings set status='open' where id='${id(10)}';`);
   await as(3);
   await expect(db.query(`update ${table} set status='approved' where id=$1`,[revision.id])).rejects.toThrow(/planning week has begun/);
-  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false]);
+  expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
 });

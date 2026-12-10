@@ -13,15 +13,17 @@ export function SeasonShiftWeek({ week, sessions, commitment, onPlan, busy }: {
   const offered = seasonPlan(week, sessions, new Set(sessions.map(m=>m.id)), commitment);
   const shortWeek = !offered.saturdayScheduled || offered.missing > 0;
   return <fieldset className="att-shift-card att-season-shift-week">
-    <legend>Your meetings this week</legend>
-    <p className="att-muted">Saturday is included for both levels when there’s a scheduled meeting. Pick the other meetings you’ll attend.</p>
+    <legend>Your recurring days</legend>
+    <p className="att-muted">Pick the weekdays you’ll attend throughout the season. Saturday is included for both levels when a regular meeting is scheduled.</p>
     {!plan.meetings.length ? <p>No build- or competition-season meetings are available for this week.</p> :
       <ul className="att-season-shift-list">
         {plan.meetings.map(m => <li key={m.id}>
           <label className="att-shift-check"><input type="checkbox" checked={m.saturday || chosen.has(m.id)}
             disabled={m.saturday} onChange={e => {
               const next = new Set(chosen);
-              if (e.target.checked) next.add(m.id); else next.delete(m.id);
+              for (const other of plan.meetings.filter(x => date.format(x.start) === date.format(m.start))) {
+                if (e.target.checked) next.add(other.id); else next.delete(other.id);
+              }
               setChosen(next);
             }}/>
             <span className="att-season-shift-session"><strong>{m.title}</strong>
@@ -35,6 +37,6 @@ export function SeasonShiftWeek({ week, sessions, commitment, onPlan, busy }: {
       {plan.missing > 0 ? ` · ${minutesLabel(plan.missing)} below your target` : " · Target met"}</p>
     {shortWeek && plan.meetings.length > 0 && <p className="att-muted">This week needs leadership review because there’s no Saturday meeting or not enough scheduled hours.</p>}
     <button type="button" disabled={busy || !plan.selected.length || (!shortWeek && plan.missing > 0)}
-      onClick={() => onPlan(plan.selected.map(m => m.id))}>Submit selected meetings for review</button>
+      onClick={() => onPlan(plan.selected.map(m => m.id))}>Submit season schedule for review</button>
   </fieldset>;
 }

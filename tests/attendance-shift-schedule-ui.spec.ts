@@ -117,6 +117,6 @@ test("student chooses actual weekday plus the locked Saturday on a phone", async
   await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeChecked();
   await page.getByRole("checkbox",{name:/Monday shop/}).check();
   await expect(page.getByRole("status").filter({hasText:"10h 30m of 10h"})).toBeVisible();
-  await page.getByRole("button",{name:"Submit selected meetings for review"}).click();
+  await page.getByRole("button",{name:"Submit season schedule for review"}).click();
   await expect.poll(()=>calls[0]?.body?.season_session_ids).toEqual(["mon","sat"]);
 });

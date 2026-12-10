@@ -11,7 +11,7 @@ import { SeasonShiftWeek } from "./SeasonShiftWeek";
 import { type SeasonSession } from "./season-shift-plan";
 
 const table = "team_attendance_shift_declarations";
-const columns = "id,student_id,commitment,effective_week,shifts,status,decision,submitted_at,reviewed_at,season_session_ids,season_planned_minutes";
+const columns = "id,student_id,commitment,effective_week,shifts,status,decision,submitted_at,reviewed_at,season_session_ids,season_planned_minutes,season_weekdays";
 const emptyDays = () => weekDays.map(() => ({ checked: false, start: "", end: "" }));
 const recentFirst = (a: Declaration, b: Declaration) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at);
 const selectPage = 100;
@@ -29,7 +29,8 @@ async function readSchedules(id: string, team: boolean, signal: AbortSignal) {
 
 function ScheduleDetails({ row }: { row: Declaration }) {
   if (row.season_session_ids) return <>
-    <p className="att-muted">Week of {weekLabel(row.effective_week)} · {row.season_session_ids.length} selected meetings · {minutesLabel(row.season_planned_minutes ?? 0)} planned</p>
+    <p className="att-muted">Starts the week of {weekLabel(row.effective_week)} · {minutesLabel(row.season_planned_minutes ?? 0)} in the example week</p>
+    <p>{row.season_weekdays?.map(day=>weekDays[day-1]).join(", ")} · Repeats through the season’s regular meetings</p>
     {row.decision && <p>{decisions[row.decision]}.</p>}
   </>;
   return <>
@@ -203,7 +204,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         if (status === "withdrawn") {
           copyFrom(row);
           setDone("Proposal withdrawn. Edit the copied schedule and submit again.");
-        } else setDone(status === "approved" ? (row.season_session_ids ? "Schedule approved. Future attendance was updated." : "Schedule approved. Meeting rosters were not changed.") : "Changes requested.");
+        } else setDone(status === "approved" ? (row.season_session_ids ? "Season schedule approved. Future regular meetings were updated." : "Schedule approved. Meeting rosters were not changed.") : "Changes requested.");
       }
     } catch { setError("Couldn’t confirm the update. Refresh to see the current status."); }
     finally { lock.current = false; setBusy(false); }
@@ -226,7 +227,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         <p>Declare your commitment and set the days and times you plan to attend.</p></div>
       <button type="button" className="att-secondary" disabled={!current || busy} onClick={refresh}>Refresh schedules</button>
     </div>
-    <p className="att-muted">Schedules are private to the student and attendance leadership. Approved season plans update future required meetings only. This doesn’t change past attendance, separately assigned meetings, or notices.</p>
+    <p className="att-muted">Schedules are private to the student and attendance leadership. Your approved schedule repeats at regular build and competition-season meetings. Actual competitions are scheduled separately. A change is pending until an Admin Lead or mentor approves it.</p>
     {canSubmit && canReview && <div className="att-shift-actions" role="group" aria-label="Schedule view">
       <button className={team ? "att-secondary" : ""} aria-pressed={!team} disabled={busy} onClick={() => changeView("mine")}>My schedule</button>
       <button className={team ? "" : "att-secondary"} aria-pressed={team} disabled={busy} onClick={() => changeView("team")}>Team review</button>
