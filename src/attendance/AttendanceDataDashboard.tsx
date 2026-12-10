@@ -4,6 +4,7 @@ import { label, loadMeetingOpenings, type Data } from "./service";
 import { buildAttendanceData, mountainDate, rate, shiftDay, type AttendanceTotals, type Period } from "./dataDashboard";
 
 import { buildAttendanceTiming, type AttendanceTiming, type MeetingOpening } from "./attendanceTiming";
+import { KickoffComparison } from "./KickoffComparison";
 
 const stamp = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Denver", dateStyle: "medium", timeStyle: "short",
@@ -22,8 +23,8 @@ const duration = (minutes: number) => minutes < 60 ? `${minutes}m` : `${Math.flo
 const percent = (t: AttendanceTotals) => rate(t) === null ? "—" : rate(t) + "%";
 const finalized = (status: string, endsAt: string, now: number) =>
   status === "finalized" ? "Finalized" : Date.parse(endsAt) <= now ? "Needs finalization" : label(status);
-type Breakdown = "weeks" | "meetings" | "members";
-const sections: [Breakdown, string][] = [["weeks", "Overview"], ["meetings", "By meeting"], ["members", "By member"]];
+type Breakdown = "weeks" | "meetings" | "members" | "comparison";
+const sections: [Breakdown, string][] = [["weeks", "Overview"], ["meetings", "By meeting"], ["members", "By member"], ["comparison", "Compare kickoff"]];
 const metrics = (t: AttendanceTotals, complete: number) => [
   { label: "Required attendance", value: percent(t), note: `${t.attended} attended of ${t.attended + t.absent} counted` },
   { label: "Required absences", value: t.absent, note: `${t.excused} excused and excluded from rate` },
@@ -219,12 +220,12 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
       <p className="att-muted">Charts and tables use these filters. Dates are based on the meeting start time in Mountain Time.</p>
     </section>
     {rangeInvalid ? <p className="att-attention" role="alert">The start date must be on or before the end date.</p> : <>
-      <dl className="att-data-metrics" aria-label="Attendance totals">
+      {section !== "comparison" && <dl className="att-data-metrics" aria-label="Attendance totals">
         {metrics(overall, out.finalized).slice(0, 4).map(m => <div className="att-panel" key={m.label}>
           <dt>{m.label}</dt><dd>{m.value}</dd><small>{m.note}</small>
         </div>)}
-      </dl>
-      {(out.unfinished > 0 || overall.incomplete > 0 || overall.missingCheckout > 0) &&
+      </dl>}
+      {section !== "comparison" && (out.unfinished > 0 || overall.incomplete > 0 || overall.missingCheckout > 0) &&
         <section className="att-panel att-data-quality" aria-label="Data quality">
           <h3>Records to check</h3>
           <p>{out.unfinished} ended meetings not finalized · {overall.incomplete} incomplete participant records · {overall.missingCheckout} missing checkouts</p>
@@ -284,7 +285,9 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         {section === "members" && <label className="att-data-search">Find a member
           <input type="search" value={query} onChange={e => { setQuery(e.target.value); setLimit(20); }} placeholder="Search by name"/>
         </label>}
-        {!count ? <p className="att-empty">{section === "members" && query ? "No matching members." : section === "meetings" ? "No matching meetings. Try a different search or date range." : "No records match these filters."}</p> :
+        {section === "comparison" ? <KickoffComparison data={data} now={now} meetingType={period.meetingType === "all" ? "other" : period.meetingType}
+          meetingLabel={period.meetingType === "all" ? "Team Hub meeting type: Other (includes build and competition)" : meetingTypeLabel(period.meetingType)} openings={openingRows ?? undefined}/> :
+          !count ? <p className="att-empty">{section === "members" && query ? "No matching members." : section === "meetings" ? "No matching meetings. Try a different search or date range." : "No records match these filters."}</p> :
           section === "weeks" ? <>
             <div className="att-data-chart-grid" key={`${period.from}/${period.to}/${period.meetingType}`}>
               <WeeklyChart weeks={out.weekly} period={period}/>
@@ -317,7 +320,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
                 onClick={() => setSelectedId(selectedId === m.memberId ? "" : m.memberId)}>{m.name}</button>
             </th><RowTotals t={m.totals}/></tr>)}
           </Table>}
-        {section !== "weeks" && (section !== "meetings" || !activeMeeting) && count > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 20)}>Show 20 more of {count - limit}</button>}
+        {section !== "weeks" && section !== "comparison" && (section !== "meetings" || !activeMeeting) && count > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 20)}>Show 20 more of {count - limit}</button>}
         {section === "members" && selected && <section className="att-data-member" aria-label="Member meeting detail">
           <h3>{selected.name}: meeting detail</h3>
           <Table title="Member meeting detail" headers={qualityHeaders}>
@@ -334,14 +337,14 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
           </Table>
         </section>}
       </section>
-      <details className="att-panel att-data-method">
+      {section !== "comparison" && <details className="att-panel att-data-method">
         <summary>More attendance totals</summary>
         <dl className="att-data-metrics" aria-label="Additional attendance totals">
           {metrics(overall, out.finalized).slice(4).map(m => <div key={m.label}>
             <dt>{m.label}</dt><dd>{m.value}</dd><small>{m.note}</small>
           </div>)}
         </dl>
-      </details>
+      </details>}
       <details className="att-panel att-data-method"><summary>How these numbers are counted</summary>
         <p>The attendance rate counts recorded present, late, or early departures against recorded absences on finalized, individually required meeting rosters. Excused, optional, pending, and incomplete records stay out of that rate. A required slot with missing data is not an absence.</p>
         <p>Recorded time is the difference between actual check-in and checkout at finalized meetings, including optional visits. It does not estimate missing time or measure compliance with a weekly commitment. The detailed tables’ “Marked late” and “Marked left early” columns follow saved statuses. The timing chart uses recorded timestamps instead: 15 minutes or more after the first logged opening, or checkout before the scheduled end. Missing timestamps are not guessed.</p>

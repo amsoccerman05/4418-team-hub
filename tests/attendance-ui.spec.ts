@@ -2193,6 +2193,14 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     } });
     await page.goto("/#attendance/data");
     await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
+    await page.getByRole("button",{name:"Compare kickoff",exact:true}).click();
+    await expect(page.getByRole("table",{name:"Rates since kickoff"})).toBeVisible();
+    await expect(page.getByText("2027 results will appear as attendance is finalized.")).toBeVisible();
+    await page.getByRole("combobox",{name:"Weeks after kickoff"}).selectOption("1");
+    await expect(page.getByText("Jan 10, 2026 to Jan 16, 2026",{exact:false})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("button",{name:"Overview",exact:true}).click();
+
     const chart = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Required attendance by week" }) });
     await expect(chart).toContainText("50%");
     await expect(chart).toContainText("1 of 2");
