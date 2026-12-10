@@ -1,3 +1,4 @@
+import { buildAttendanceTiming } from "../src/attendance/attendanceTiming";
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { summary, strikeAction, meetingState, attendanceDuration, checkInControls, noticeTiming, type Data } from "../src/attendance/service";
 import { buildAttendanceData, canSeeAttendanceData, mountainDate, rate } from "../src/attendance/dataDashboard";
@@ -180,7 +181,21 @@ async function mock(page: Page, role = "student", options: { active?: boolean; c
       else if (path.endsWith("/team_attendance")) result = data.attendance;
       else if (path.endsWith("/team_meeting_members")) result = data.snapshots;
       else if (path.endsWith("/team_attendance_strikes")) result = data.strikes;
-      else if (path.endsWith("/team_attendance_history")) result = data.history;
+      else if (path.endsWith("/team_attendance_history")) {
+        const query = new URL(route.request().url()).searchParams;
+        if (query.get("select") === "meeting_id,performed_at") {
+          expect(["mentor", "admin_lead", "admin"]).toContain(role);
+          expect(query.get("entity")).toBe("eq.team_meetings");
+          expect(query.get("action")).toBe("eq.UPDATE");
+          expect(query.get("student_id")).toBe("is.null");
+          expect(query.get("before_data->>check_in_open")).toBe("eq.false");
+          expect(query.get("after_data->>check_in_open")).toBe("eq.true");
+          result = data.history.filter(row => row.entity === "team_meetings" && row.action === "UPDATE"
+            && row.student_id === null && (row.before_data as { check_in_open?: boolean })?.check_in_open === false
+            && (row.after_data as { check_in_open?: boolean })?.check_in_open === true)
+            .map(({ meeting_id, performed_at }) => ({ meeting_id, performed_at }));
+        } else result = data.history;
+      }
       else if (path.endsWith("/team_attendance_roster")) result = data.members;
       else if (path.endsWith("/team_attendance_check_in")) {
         calls.push(body);
@@ -2119,6 +2134,34 @@ test("attendance data counts only finalized resolved required records and real c
   expect(buildAttendanceData(data,{from:"",to:"",meetingType:"all"},Date.parse("2026-09-10T03:29:59Z")).overall.missingCheckout).toBe(0);
 });
 
+test("attendance timing uses actual opening and checkout, and keeps visits separate from distinct students", () => {
+  const data = fixture();
+  seedAttendanceData(data);
+  data.policy = { user_id: lead, can_read_team: true, can_review: false, can_manage_meetings: false, strike_year_start: null,
+    people: [{ id: student, name: "Synthetic student", role: "project_lead", positions: [] },
+      { id: lead, name: "Synthetic mentor", role: "mentor", positions: [] }], warnings: [] };
+  const completed = data.attendance.find(a => a.meeting_id === "completed")!;
+  const optional = data.attendance.find(a => a.meeting_id === "optional")!;
+  const outreach = data.attendance.find(a => a.meeting_id === "outreach")!;
+  Object.assign(completed, { checked_in_at: "2026-09-10T00:15:00Z", left_at: "2026-09-10T02:59:00Z", physical_status: "left_early" });
+  Object.assign(optional, { checked_in_at: "2026-09-10T00:15:00Z", left_at: "2026-09-10T03:00:00Z" });
+  Object.assign(outreach, { checked_in_at: "2026-09-10T00:05:00Z", left_at: null });
+  data.attendance.push({ ...completed, id: "mentor-timing", student_id: lead });
+  const t = buildAttendanceTiming(data, data.meetings, [
+    { meeting_id: "completed", performed_at: "2026-09-10T00:20:00Z" },
+    { meeting_id: "completed", performed_at: "2026-09-10T00:00:00Z" },
+    { meeting_id: "optional", performed_at: "2026-09-10T00:00:00Z" },
+  ]);
+  expect(t.overall).toEqual({ late: 2, early: 1, checkIns: 3, comparable: 2, checkouts: 2 });
+  expect(t.lateStudents).toBe(1);
+  expect(t.earlyStudents).toBe(1);
+  expect(t.byMeeting.get("completed")).toEqual({ late: 1, early: 1, checkIns: 1, comparable: 1, checkouts: 1 });
+  expect(t.byMeeting.get("outreach")?.comparable).toBe(0);
+  expect(t.byMeeting.has("unfinished")).toBe(false);
+  expect(buildAttendanceTiming(data, [data.meetings.find(m => m.id === "outreach")!], []).overall)
+    .toEqual({ late: 0, early: 0, checkIns: 1, comparable: 0, checkouts: 0 });
+});
+
 test("attendance data requires an active eligible role and same-user server permission", () => {
   const data = fixture(), profile = { id: lead, display_name: "Test", role: "mentor", active: true };
   expect(canSeeAttendanceData(profile,data)).toBe(false);
@@ -2139,6 +2182,14 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
       // Give adjacent meetings distinct start times on the same Mountain date.
       data.meetings.find(m => m.id === "completed")!.starts_at = "2026-09-10T01:00:00Z";
       data.meetings.find(m => m.id === "absent")!.starts_at = "2026-09-10T00:30:00Z";
+      Object.assign(data.attendance.find(a => a.meeting_id === "completed")!, {
+        checked_in_at: "2026-09-10T01:15:00Z", left_at: "2026-09-10T02:45:00Z", physical_status: "left_early",
+      });
+      data.policy = { user_id: lead, can_read_team: true, can_review: false, can_manage_meetings: true,
+        strike_year_start: null, people: [{ id: student, name: "Alex Student", role: "student", positions: [] }], warnings: [] };
+      data.history = [{ id: 1, meeting_id: "completed", student_id: null, entity: "team_meetings",
+        action: "UPDATE", performed_by: lead, performed_at: "2026-09-10T01:00:00Z",
+        before_data: { check_in_open: false }, after_data: { check_in_open: true } }];
     } });
     await page.goto("/#attendance/data");
     await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
@@ -2146,6 +2197,10 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     await expect(chart).toContainText("50%");
     await expect(chart).toContainText("1 of 2");
     await expect(chart).toContainText("Team meetings (excludes outreach)");
+    const timing = page.getByRole("region", { name: "Arrival and departure timing" });
+    await expect(timing.getByText("1 late", { exact: true })).toBeVisible();
+    await expect(timing.getByText("1 early", { exact: true })).toBeVisible();
+    await expect(timing.getByText("1 of 2 recorded check-ins could be compared", { exact: false })).toBeVisible();
     await page.getByLabel("From (Mountain)", { exact: true }).fill("2026-09-10");
     await expect(chart).toHaveCount(0);
     await expect(page.getByText("No records match these filters.")).toBeVisible();
@@ -2154,6 +2209,8 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     await page.getByLabel("Meeting type", { exact: true }).selectOption("stem_outreach");
     await expect(chart).toContainText("STEM outreach");
     await expect(chart).toContainText("100%");
+    await expect(timing.getByText("— late", { exact: true })).toBeVisible();
+    await expect(timing.getByText("0 early", { exact: true })).toBeVisible();
     await page.getByLabel("Meeting type", { exact: true }).selectOption("all");
     await page.getByText("Weekly data table", { exact: true }).click();
     await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toContainText("50%");
@@ -2186,6 +2243,8 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     await find.fill("");
     await page.getByRole("button", { name: "Synthetic completed", exact: true }).click();
     await expect(summary.getByRole("heading", { name: "Synthetic completed" })).toBeFocused();
+    await expect(summary.getByText("Late (15+ min after opening)", { exact: true }).locator("..")).toContainText("1");
+    await expect(summary.getByText("Early (before scheduled end)", { exact: true }).locator("..")).toContainText("1");
     await summary.getByRole("button", { name: "Older meeting" }).click();
     await expect(summary.getByRole("heading", { name: "Synthetic absent" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
