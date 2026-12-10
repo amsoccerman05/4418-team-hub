@@ -227,7 +227,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         <p>Declare your commitment and set the days and times you plan to attend.</p></div>
       <button type="button" className="att-secondary" disabled={!current || busy} onClick={refresh}>Refresh schedules</button>
     </div>
-    <p className="att-muted">Schedules are private to the student and attendance leadership. Your approved schedule repeats at regular build and competition-season meetings. Actual competitions are scheduled separately. A change is pending until an Admin Lead or mentor approves it.</p>
+    <p className="att-muted att-shift-explainer">Schedules are private to the student and attendance leadership. Your approved schedule repeats at regular build and competition-season meetings. Actual competitions are scheduled separately. A change is pending until an Admin Lead or mentor approves it.</p>
     {canSubmit && canReview && <div className="att-shift-actions" role="group" aria-label="Schedule view">
       <button className={team ? "att-secondary" : ""} aria-pressed={!team} disabled={busy} onClick={() => changeView("mine")}>My schedule</button>
       <button className={team ? "" : "att-secondary"} aria-pressed={team} disabled={busy} onClick={() => changeView("team")}>Team review</button>
@@ -274,7 +274,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
         </details>
       </section> : <form className="att-panel att-shift-card" onSubmit={submit}>
         <h3>Submit a schedule</h3>
-        <div className="att-grid">
+        <div className="att-grid att-shift-setup">
           <label>Participation commitment<select required value={commitment} onChange={e => setCommitment(e.target.value as Commitment | "")}>
             <option value="">Choose one</option><option value="full_time">Full-time</option><option value="part_time">Part-time</option>
           </select></label>

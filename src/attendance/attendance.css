@@ -780,3 +780,19 @@
 .att-data-comparison-quality { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: 10px }
 .att-data-comparison-quality .att-panel { margin: 0; padding: 11px }
 .att-data-comparison-quality h4,.att-data-comparison-quality p { margin: 0 }
+
+.attendance-section.att-workspace > .section-heading {
+  padding: clamp(16px, 2.4vw, 32px);
+  margin-bottom: 18px;
+  border: 1px solid #214863;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #101e2b 12%, #153852 78%, #1c4b68);
+  box-shadow: 0 10px 26px #142c4119;
+}
+.attendance-section.att-workspace > .section-heading h1 { color: #fff; }
+.attendance-section.att-workspace > .section-heading .att-eyebrow { color: #9bd8ff; }
+.attendance-section.att-workspace > .section-heading p { color: #d3e5f2; }
+.att-workspace .att-tabs { border-radius: 12px; box-shadow: var(--suite-shadow); }
+.att-workspace .att-tabs a:hover { background: var(--suite-secondary); }
+.att-workspace .att-tabs a[aria-current]:hover { background: var(--suite-info-bg); }
+.att-workspace .att-tabs a[aria-current] { box-shadow: inset 0 -2px 0 var(--suite-primary); }

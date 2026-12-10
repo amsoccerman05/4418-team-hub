@@ -33,3 +33,51 @@
   .att-season-shift-list .att-shift-check { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px }
   .att-season-shift-list .att-badge { grid-column: 2 }
 }
+
+.att-shift-workspace .att-dashboard-heading { align-items: center; flex-wrap: wrap; }
+.att-shift-workspace .att-dashboard-heading h2 svg { color: var(--suite-primary); }
+.att-shift-explainer {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-inline-start: 3px solid var(--suite-primary);
+  border-radius: 0 9px 9px 0;
+  background: var(--suite-info-bg);
+  color: var(--suite-text);
+}
+.att-shift-workspace > .att-shift-card { border-radius: 14px; box-shadow: var(--suite-shadow); }
+.att-shift-setup { margin: 16px 0 12px; }
+.att-shift-workspace .att-season-shift-week {
+  padding: clamp(10px, 2vw, 20px);
+  border-radius: 12px;
+  background: var(--suite-secondary);
+}
+.att-season-shift-list .att-shift-check:has(input:not(:disabled)) { cursor: pointer; }
+.att-season-shift-list .att-shift-check:has(input:not(:disabled)):hover { border-color: var(--suite-primary); }
+.att-season-shift-list .att-shift-check input { accent-color: var(--suite-primary); }
+.att-season-shift-summary {
+  padding: 12px clamp(10px, 2vw, 16px);
+  border: 1px solid var(--suite-border);
+  border-radius: 10px;
+  background: var(--suite-surface);
+}
+.att-season-shift-summary .att-season-shift-total { margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.att-season-shift-summary progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--suite-subtle);
+  accent-color: var(--suite-primary);
+}
+.att-season-shift-summary progress::-webkit-progress-bar { background: var(--suite-subtle); }
+.att-season-shift-summary progress::-webkit-progress-value { background: var(--suite-primary); }
+.att-season-shift-summary progress::-moz-progress-bar { background: var(--suite-primary); }
+.att-season-shift-summary[data-target-met=true] progress::-webkit-progress-value { background: var(--suite-success); }
+.att-season-shift-summary[data-target-met=true] progress::-moz-progress-bar { background: var(--suite-success); }
+.att-season-shift-summary button { margin-top: 12px; }
+@media (max-width: 550px) {
+  .att-shift-setup { grid-template-columns: minmax(0, 1fr); }
+  .att-season-shift-summary button { width: 100%; }
+}

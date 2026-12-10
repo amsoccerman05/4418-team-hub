@@ -120,3 +120,26 @@ test("student chooses actual weekday plus the locked Saturday on a phone", async
   await page.getByRole("button",{name:"Submit season schedule for review"}).click();
   await expect.poll(()=>calls[0]?.body?.season_session_ids).toEqual(["mon","sat"]);
 });
+
+for (const width of [320, 1280]) test(`recurring shift cards fit a ${width}px screen and reflect the weekly target`, async ({page}) => {
+  await page.setViewportSize({width,height:900});
+  const calls = await fixture(page,"student",[],[],[
+    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:00:00Z",phase:"build"},
+    {id:"thu",title:"Thursday shop",starts_at:"2026-12-18T00:30:00Z",ends_at:"2026-12-18T04:00:00Z",phase:"build"},
+    {id:"sat",title:"Saturday shop",starts_at:"2026-12-19T16:00:00Z",ends_at:"2026-12-19T23:00:00Z",phase:"build"},
+  ]);
+  await page.goto("/#attendance/shift-schedule");
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await page.getByLabel("First week (choose a Monday)").fill("2026-12-14");
+  const submit = page.getByRole("button",{name:"Submit season schedule for review"});
+  await expect(submit).toBeDisabled();
+  const monday = page.getByRole("checkbox",{name:/Monday shop/});
+  await monday.focus();
+  await monday.press("Space");
+  await expect(monday).toBeChecked();
+  await expect(page.getByRole("status").filter({hasText:"Target met"})).toContainText("10h 30m of 10h");
+  await expect(page.locator("progress")).toHaveAttribute("value","600");
+  await expect(submit).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  expect(calls).toHaveLength(0);
+});
