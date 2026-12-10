@@ -20,8 +20,8 @@ function CompareCell({ sample }: { sample?: { n: number; d: number } }) {
 function Quality({ title, stats }: { title: string; stats?: KickoffStats }) {
   return <div className="att-panel">
     <h4>{title}</h4>
-    {stats ? <p>{stats.finalized} finalized meetings · {stats.excused} excused · {stats.incomplete} incomplete · {stats.notices} notices issued
-      {stats.comparable === undefined ? " · Opening times unavailable" : ` · Opening times for ${stats.comparable} of ${stats.checkIns} recorded check-ins`}</p> : <p>No completed days after kickoff yet.</p>}
+    {stats ? <p>{stats.finalized} finalized meetings · {stats.excused} excused · {stats.incomplete} incomplete · {stats.notices} notice points, including rescinded
+      {stats.comparable === undefined ? " · Opening times unavailable" : ` · Opening times for ${stats.comparable} of ${stats.checkIns} recorded check-ins`} · Valid checkouts for {stats.early.d} of {stats.checkIns} recorded check-ins</p> : <p>No completed days after kickoff yet.</p>}
   </div>;
 }
 export function KickoffComparison({ data, now, meetingType, meetingLabel, openings }: {
