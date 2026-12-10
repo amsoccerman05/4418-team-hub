@@ -16,3 +16,20 @@
   .att-shift-day .att-shift-check { grid-column:1 / -1 }
   .att-shift-day .att-shift-check span { min-width:0 }
 }
+
+.att-season-shift-list { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px }
+.att-season-shift-list .att-shift-check {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  min-height: 52px; margin: 0; padding: 8px 12px; border: 1px solid var(--suite-border);
+  border-radius: 9px; background: var(--suite-surface);
+}
+.att-season-shift-list .att-shift-check:has(input:checked) { border-color: var(--suite-primary); background: var(--suite-info-bg) }
+.att-season-shift-list .att-shift-check input[type="checkbox"] { width: 18px; height: 18px; min-height: 18px; margin: 0; padding: 0 }
+.att-season-shift-session { min-width: 0 }
+.att-season-shift-session small { display: block; color: var(--suite-muted); margin-top: 3px }
+.att-season-shift-list .att-badge { justify-self: start; white-space: nowrap }
+.att-season-shift-week .att-season-shift-total { margin: 14px 0 10px }
+@media (max-width: 480px) {
+  .att-season-shift-list .att-shift-check { grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px }
+  .att-season-shift-list .att-badge { grid-column: 2 }
+}
