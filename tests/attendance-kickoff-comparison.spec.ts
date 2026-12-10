@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { PGlite } from "@electric-sql/pglite";
 import { readFileSync } from "node:fs";
-import { kickoffWindows, kickoffStats, perHundred } from "../src/attendance/kickoffComparison";
+import { kickoffWindows, kickoffStats, perHundred } from "../src/attendance/kickoff-comparison-model";
 import type { Data, Meeting } from "../src/attendance/service";
 
 test("kickoff comparison matches the same number of elapsed Mountain dates", () => {

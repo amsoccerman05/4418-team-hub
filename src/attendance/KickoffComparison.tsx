@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { kickoffStats, kickoffWindows, perHundred, type KickoffStats } from "./kickoffComparison";
+import { kickoffStats, kickoffWindows, perHundred, type KickoffStats } from "./kickoff-comparison-model";
 import type { Data } from "./service";
 import type { MeetingOpening } from "./attendanceTiming";
 
