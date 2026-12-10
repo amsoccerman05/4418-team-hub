@@ -2,17 +2,16 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { rpc, supabase, type Data, type Profile } from "./service";
 import {
-  commitments, currentWeek, decisions, effectiveDeclarations, inputTime, minutesLabel,
+  commitments, currentWeek, decisions, defaultShiftDrafts, effectiveDeclarations, inputTime, isRegularShiftDay, minutesLabel,
   parseShifts, plannedMinutes, shiftLabel, statuses, weekDays, weekIsValid, weekLabel,
   type Commitment, type Decision, type Declaration, type ShiftDraft, type ShiftStatus,
 } from "./shift-schedule-model";
 import "./shift-schedule.css";
 import { SeasonShiftWeek } from "./SeasonShiftWeek";
-import { type SeasonSession } from "./season-shift-plan";
+import { meetingDay, type SeasonSession } from "./season-shift-plan";
 
 const table = "team_attendance_shift_declarations";
 const columns = "id,student_id,commitment,effective_week,shifts,status,decision,submitted_at,reviewed_at,season_session_ids,season_planned_minutes,season_weekdays";
-const emptyDays = () => weekDays.map(() => ({ checked: false, start: "", end: "" }));
 const recentFirst = (a: Declaration, b: Declaration) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at);
 const selectPage = 100;
 async function readSchedules(id: string, team: boolean, signal: AbortSignal) {
@@ -75,7 +74,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   const lock = useRef(false);
   const [commitment, setCommitment] = useState<Commitment | "">("");
   const [week, setWeek] = useState("");
-  const [days, setDays] = useState<ShiftDraft[]>(emptyDays);
+  const [days, setDays] = useState<ShiftDraft[]>(defaultShiftDrafts);
   const [sessions, setSessions] = useState<SeasonSession[]>([]);
   const [sessionLoadKey, setSessionLoadKey] = useState("");
   const [sessionError, setSessionError] = useState(false);
@@ -90,7 +89,10 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   const validDateChoice = !week || weekIsValid(week, weekNow);
   const scheduleWeek = weekIsValid(week, weekNow) ? week : weekNow;
   const sessionKey = `${scheduleWeek}:${view}:${generation}`;
-  const offeredSessions = sessionLoadKey === sessionKey ? sessions.filter(s=>s.phase) : [];
+  const isRegularMeeting = (session: SeasonSession) => isRegularShiftDay(meetingDay(session.starts_at));
+  const offeredSessions = sessionLoadKey === sessionKey ? sessions.filter(s => s.phase && isRegularMeeting(s)) : [];
+  const rosterMeeting = sessions.find(s => s.id === rosterMeetingId);
+  const canSetPhase = rosterMeeting && isRegularMeeting(rosterMeeting);
   useEffect(() => {
     let alive = true;
     void rpc("team_attendance_season_plan_sessions", { week: scheduleWeek }).then(result => {
@@ -139,7 +141,8 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   function copyFrom(row: Declaration) {
     setCommitment(row.commitment);
     setWeek(row.effective_week >= weekNow ? row.effective_week : "");
-    setDays(emptyDays().map((day, i) => {
+    setDays(defaultShiftDrafts().map((day, i) => {
+      if (!isRegularShiftDay(i + 1)) return day;
       const s = row.shifts.find(s => s.day === i + 1);
       return s ? { checked: true, start: inputTime(s.start), end: inputTime(s.end) } : day;
     }));
@@ -153,8 +156,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
     const selected = offeredSessions.filter(s => ids.includes(s.id));
     const byDay = new Map<number,{ day:number; start:number; end:number }>();
     for (const meeting of selected) {
-      const localDate = new Intl.DateTimeFormat("en-US",{ timeZone:"America/Denver", weekday:"short" }).format(new Date(meeting.starts_at));
-      const day = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].indexOf(localDate)+1;
+      const day = meetingDay(meeting.starts_at);
       const mins = (stamp: string) => { const [h,m] = times.format(new Date(stamp)).split(":").map(Number); return h*60+m; };
       const start = mins(meeting.starts_at), end = mins(meeting.ends_at);
       if (end <= start) { setError("This meeting crosses midnight. Please ask leadership to review its times."); return; }
@@ -165,7 +167,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   }
   async function submit(event?: FormEvent<HTMLFormElement>, seasonIds?: string[], seasonShifts = shifts) {
     event?.preventDefault();
-    if (!seasonIds && offeredSessions.length) return;
+    if (sessionLoadKey !== sessionKey || sessionError || (!seasonIds && offeredSessions.length)) return;
     if (lock.current || !current || readFailed || !canSubmit || team || pending) return;
     const startWeek = seasonIds ? scheduleWeek : week;
     if (!commitment || !weekIsValid(startWeek, weekNow) || (!seasonIds && shiftError)) {
@@ -211,7 +213,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
   }
 
   async function setMeetingPhase(phase: string | null) {
-    if (!canReview || !team || !rosterMeetingId || lock.current) return;
+    if (!canReview || !team || !rosterMeetingId || sessionLoadKey !== sessionKey || lock.current || (phase && !canSetPhase)) return;
     lock.current = true; setBusy(true); setDone(""); setError("");
     try {
       await rpc("team_attendance_set_season_plan_meeting", { meeting_id: rosterMeetingId, phase });
@@ -236,15 +238,15 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
     {!current ? <p role="status">Loading schedule declarations…</p> : readFailed ? null : team ? <>
       <details className="att-panel att-shift-card">
         <summary>Set up build and competition season meetings</summary>
-        <p>Only mark regular, optional meetings that should use shift plans. Leave competition travel and separately assigned events out.</p>
+        <p>Only mark regular, optional meetings that should use shift plans. Wednesday and Sunday meetings, competition travel, and separately assigned events are not recurring shifts.</p>
         <label>Planning week<input type="date" value={week} min={weekNow} onChange={e=>{setWeek(e.target.value);setRosterMeetingId("");}}/></label>
         <label>Eligible regular meeting<select value={rosterMeetingId} onChange={e=>setRosterMeetingId(e.target.value)}>
           <option value="">Choose a meeting</option>
-          {sessionLoadKey === sessionKey && sessions.map(m=><option key={m.id} value={m.id}>{m.title} · {new Date(m.starts_at).toLocaleDateString("en-US",{timeZone:"America/Denver"})}{m.phase ? ` · ${m.phase}` : ""}</option>)}
+          {sessionLoadKey === sessionKey && sessions.filter(m => isRegularMeeting(m) || m.phase).map(m=><option key={m.id} value={m.id}>{m.title} · {new Date(m.starts_at).toLocaleDateString("en-US",{timeZone:"America/Denver"})}{m.phase ? ` · ${m.phase}` : ""}</option>)}
         </select></label>
         <div className="att-shift-actions">
-          <button disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase("build")}>Use for build season</button>
-          <button disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase("competition")}>Use for competition season</button>
+          <button disabled={busy || !canSetPhase} onClick={()=>void setMeetingPhase("build")}>Use for build season</button>
+          <button disabled={busy || !canSetPhase} onClick={()=>void setMeetingPhase("competition")}>Use for competition season</button>
           <button className="att-secondary" disabled={busy || !rosterMeetingId} onClick={()=>void setMeetingPhase(null)}>Remove from shift planning</button>
         </div>
       </details>
@@ -288,8 +290,8 @@ export function ShiftSchedule({ profile, data, canSubmit, canReview }: {
             <p className="att-muted">Choose full-time or part-time to plan this week.</p>) : <>
         <p className="att-muted">No plan-managed meetings yet. A manual schedule below will not change Attendance.</p>
         <fieldset><legend>Weekly shifts (Mountain Time)</legend>
-          <p className="att-muted">Select the days you’ll attend and enter your planned hours. Leave days off unchecked. No personal reasons needed.</p>
-          {days.map((day, i) => <div className="att-shift-day" key={weekDays[i]}>
+          <p className="att-muted">Select the regular meeting days you’ll attend. Meeting hours fill in automatically; adjust them if you’ll be there for only part of a meeting.</p>
+          {days.map((day, i) => isRegularShiftDay(i + 1) && <div className="att-shift-day" key={weekDays[i]}>
             <label className="att-shift-check"><input type="checkbox" checked={day.checked} onChange={e => changeDay(i,{ checked: e.target.checked })}/>{weekDays[i]}</label>
             {day.checked && <>
               <label><span>{weekDays[i]} start</span><input type="time" required value={day.start} onChange={e => changeDay(i,{ start: e.target.value })}/></label>
