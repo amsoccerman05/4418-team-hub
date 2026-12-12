@@ -18,8 +18,11 @@ test("both commitments include the Mountain Saturday and count only the selected
   expect(part.selected.map(s=>s.id)).toEqual(["mon","sat"]);
   expect(part.minutes).toBe(630);
   expect(part.missing).toBe(0);
+  expect(part.needed).toBe(0);
   const full = seasonPlan("2027-01-11",sessions,selected,"full_time");
   expect(full.missing).toBe(330);
+  expect(full.needed).toBe(2);
+  expect(seasonPlan("2027-01-11",sessions,new Set(),"full_time").needed).toBe(3);
   expect(seasonPlan("2027-01-11",sessions,new Set(["mon","tue","thu"]),"full_time").minutes).toBe(1050);
 });
 test("a canceled Saturday is never fabricated and overlapping meetings don't double count", () => {
@@ -28,4 +31,16 @@ test("a canceled Saturday is never fabricated and overlapping meetings don't dou
   expect(plan.saturdayScheduled).toBe(false);
   expect(plan.minutes).toBe(270);
   expect(plan.missing).toBe(330);
+  expect(plan.needed).toBeNull();
+});
+
+test("weekday guidance accounts for shorter meetings and counts split sessions as one day", () => {
+  const short = meeting("fri", "2027-01-15T23:00:00Z", "2027-01-16T00:00:00Z");
+  const first = meeting("split1", "2027-01-12T23:00:00Z", "2027-01-13T01:00:00Z");
+  const second = meeting("split2", "2027-01-13T01:30:00Z", "2027-01-13T03:30:00Z");
+  const offered = [short,first,second,sessions[4]];
+  expect(seasonPlan("2027-01-11",offered,new Set(),"part_time").needed).toBe(1);
+  expect(seasonPlan("2027-01-11",offered,new Set(["fri"]),"part_time").needed).toBe(1);
+  expect(seasonPlan("2027-01-11",offered,new Set(["split1","split2"]),"part_time").needed).toBe(0);
+  expect(seasonPlan("2027-01-11",offered,new Set(),"full_time").needed).toBeNull();
 });

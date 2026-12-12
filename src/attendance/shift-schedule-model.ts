@@ -9,7 +9,7 @@ export function defaultShiftDrafts(): ShiftDraft[] {
   return weekDays.map((_, i) => {
     const day = i + 1;
     const times = isRegularShiftDay(day) ? regularHours[day] : null;
-    return { checked: false, start: times ? inputTime(times[0]) : "", end: times ? inputTime(times[1]) : "" };
+    return { checked: day === 6, start: times ? inputTime(times[0]) : "", end: times ? inputTime(times[1]) : "" };
   });
 }
 
@@ -17,6 +17,7 @@ export const commitments = { full_time: "Full-time", part_time: "Part-time" } as
 export const decisions = { check_hours: "Review your weekly hours", check_times: "Review your selected days or times", talk_to_mentor: "Talk with a mentor before resubmitting" } as const;
 export const statuses = { pending: "Pending review", approved: "Approved", changes_requested: "Changes requested", withdrawn: "Withdrawn" } as const;
 export type Commitment = keyof typeof commitments;
+export const requiredMinutes: Record<Commitment, number> = { full_time: 960, part_time: 600 };
 export type Decision = keyof typeof decisions;
 export type ShiftStatus = keyof typeof statuses;
 export type Shift = { day: number; start: number; end: number };
@@ -65,6 +66,38 @@ export function weekIsValid(week: string, earliest: string) {
   return d.getUTCDay() === 1 && d.toISOString().slice(0, 10) === week;
 }
 export const plannedMinutes = (shifts: Shift[]) => shifts.reduce((total, s) => total + s.end - s.start, 0);
+// There are at most four selectable weekdays. Try each combination so a
+// shorter day or overlapping meetings cannot be counted as interchangeable.
+export function weekdaysNeeded<T>(remainingDays: T[], target: number, totalWith: (extra: T[]) => number): number | null {
+  let best = Infinity;
+  for (let mask = 0; mask < 2 ** remainingDays.length; mask++) {
+    const extra = remainingDays.filter((_, i) => mask & (1 << i));
+    if (extra.length < best && totalWith(extra) >= target) best = extra.length;
+  }
+  return Number.isFinite(best) ? best : null;
+}
+
+export function manualShiftGuidance(rows: ShiftDraft[], commitment: Commitment) {
+  const { shifts, error } = parseShifts(rows);
+  const minutes = error ? 0 : plannedMinutes(shifts);
+  const target = requiredMinutes[commitment];
+  const remaining = rows.flatMap((row, i) => {
+    if (row.checked || !isRegularShiftDay(i + 1) || i === 5) return [];
+    const result = parseShifts(rows.map((r, j) => ({ ...r, checked: j === i })));
+    return result.error ? [] : [plannedMinutes(result.shifts)];
+  });
+  return {
+    minutes, target, error,
+    needed: error ? null : weekdaysNeeded(remaining, target, extra => minutes + extra.reduce((a,b) => a + b, 0)),
+  };
+}
+
+export function weekdayGuidance(needed: number | null) {
+  if (needed === null) return "The available weekdays can’t reach your target.";
+  if (!needed) return "You’ve reached your target.";
+  return `Pick at least ${needed} more weekday${needed === 1 ? "" : "s"}. Your total depends on which meetings you choose.`;
+}
+
 export const minutesLabel = (m: number) => `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`;
 export const inputTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const clock = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m < 720 ? "AM" : "PM"}`;

@@ -77,14 +77,27 @@ test("student submits a private part-time proposal on a phone and can withdraw t
     await expect(page.getByLabel(day + " end")).toHaveValue("21:00");
     await checkbox.uncheck();
   }
-  await page.getByRole("checkbox",{name:"Saturday",exact:true}).check();
+  const saturday = page.getByRole("checkbox",{name:"Saturday",exact:true});
+  await expect(saturday).toBeChecked();
+  await expect(saturday).toBeDisabled();
+  const summary = page.getByRole("status").filter({hasText:"planned"});
+  const submit = page.getByRole("button",{name:"Submit for review"});
+  await expect(summary).toContainText("7h of 10h");
+  await expect(summary).toContainText("Pick at least 1 more weekday.");
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Participation commitment").selectOption("full_time");
+  await expect(summary).toContainText("7h of 16h");
+  await expect(summary).toContainText("Pick at least 3 more weekdays.");
+  await page.getByRole("checkbox",{name:"Monday",exact:true}).check();
+  await expect(summary).toContainText("Pick at least 2 more weekdays.");
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await expect(summary).toContainText("10h 30m of 10h");
   await expect(page.getByLabel("Saturday start")).toHaveValue("09:00");
   await expect(page.getByLabel("Saturday end")).toHaveValue("16:00");
-  await expect(page.getByText("7h",{exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("button",{name:"Submit for review"}).click();
   await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
-  expect(calls).toEqual([{method:"POST",body:{student_id:student,commitment:"part_time",effective_week:"2027-01-11",shifts:proposal.shifts}}]);
+  expect(calls).toEqual([{method:"POST",body:{student_id:student,commitment:"part_time",effective_week:"2027-01-11",shifts:[{day:1,start:1050,end:1260},...proposal.shifts]}}]);
   await page.getByText("Need to change this proposal?").click();
   await page.getByRole("button",{name:"Withdraw pending proposal"}).click();
   await expect(page.getByRole("heading",{name:"Submit a schedule"})).toBeVisible();
@@ -130,6 +143,7 @@ test("student chooses actual weekday plus the locked Saturday on a phone", async
   await expect(page.getByText(/Wednesday special|Sunday special/)).toHaveCount(0);
   const monday = page.getByRole("checkbox",{name:/Monday shop/});
   await expect(monday).toHaveAccessibleName(/5:30 PM to 9:30 PM/);
+  await expect(page.getByRole("status").filter({hasText:"Pick at least 1 more weekday."})).toBeVisible();
   await monday.check();
   await expect(page.getByRole("status").filter({hasText:"11h of 10h"})).toBeVisible();
   await page.getByRole("button",{name:"Submit season schedule for review"}).click();
