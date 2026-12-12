@@ -28,6 +28,12 @@ test.beforeEach(async () => {
       [1,"student",true],[2,"student",true],[3,"mentor",true],[4,"admin_lead",true],[5,"student",false],
       [6,"project_lead",true],[7,"lead",true],[8,"admin",true],
     ].map(([n,role,active]) => `('${id(Number(n))}','Test','${role}',${active})`).join(",")};
+    create table public.test_position(person uuid, pos text, active boolean);
+    insert into public.test_position values ('${id(4)}','program_manager',true),('${id(7)}','product_technical_manager',true);
+    create function public.team_has_any_position(keys text[]) returns boolean language sql stable security definer set search_path='' as $$
+      select exists(select 1 from public.test_position t join public.profiles p on p.id=t.person
+        where p.active and t.active and p.id=auth.uid() and t.pos=any(keys))
+    $$;
     create schema team_attendance_private;
     grant usage on schema team_attendance_private to authenticated;
     create function team_attendance_private.role() returns text language sql stable security definer set search_path='' as $$
@@ -51,6 +57,7 @@ test.beforeEach(async () => {
   `);
   await db.exec(readFileSync(migration,"utf8"));
   await db.exec(readFileSync("supabase/migrations/20261210031500_attendance_season_shift_plans.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261212001120_attendance_shift_kickoff_review.sql","utf8"));
 });
 test.afterEach(() => db.close());
 
@@ -163,7 +170,7 @@ test("approved seasonal selections update only this student's untouched eligible
   const plan = (await seasonInsert([id(10),id(13)])).rows[0];
   expect(plan.season_planned_minutes).toBe(630);
   expect((await memberships()).slice(0,4).map((r:any)=>r.required)).toEqual([false,false,false,false]);
-  await as(4);
+  await as(7); // PTM can approve a recurring plan without meeting-manager permission.
   await db.query(`update ${table} set status='approved' where id=$1`,[plan.id]);
   expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
   expect((await db.query("select review_status from public.team_attendance where meeting_id=$1",[id(11)])).rows).toEqual([{review_status:"not_required"}]);
@@ -195,4 +202,41 @@ test("seasonal plans reject out-of-scope IDs and preserve a previously approved 
   await as(3);
   await expect(db.query(`update ${table} set status='approved' where id=$1`,[revision.id])).rejects.toThrow(/planning week has begun/);
   expect((await memberships()).map((r:any)=>r.required)).toEqual([true,false,false,true,true,true,false,true,false,false]);
+});
+
+test("PM and PTM may review, ordinary Admin Leads may submit but not review", async () => {
+  await as(1);
+  const student = (await insert()).rows[0];
+  await as(4);
+  const pm = (await insert()).rows[0];
+  expect((await db.query("select public.team_attendance_can_review_shifts() as allowed")).rows).toEqual([{allowed:true}]);
+  await as(7);
+  expect((await db.query("select public.team_attendance_can_review_shifts() as allowed")).rows).toEqual([{allowed:true}]);
+  expect((await db.query(`update ${table} set status='approved' where id=$1 returning id`,[pm.id])).rows).toEqual([{id:pm.id}]);
+  await db.exec("reset role; update public.test_position set active=false;");
+  await as(4);
+  expect((await db.query("select public.team_attendance_can_review_shifts() as allowed")).rows).toEqual([{allowed:false}]);
+  expect((await db.query(`update ${table} set status='approved' where id=$1 returning id`,[student.id])).rows).toEqual([]);
+  expect((await insert()).rows[0]).toMatchObject({student_id:id(4),status:"pending"});
+  await as(3);
+  expect((await db.query(`update ${table} set status='approved' where id=$1 returning id`,[student.id])).rows).toEqual([{id:student.id}]);
+});
+
+test("a kickoff declaration becomes current Saturday, not at the start of kickoff week", () => {
+  const row = {id:"kickoff",student_id:id(1),commitment:"part_time",effective_week:"2027-01-11",
+    kickoff_start:"2027-01-09",shifts:fixtureShifts,status:"approved",submitted_at:"2026-12-20T20:00:00Z",
+    reviewed_at:"2026-12-21T20:00:00Z",decision:null} as const;
+  const plan = {...row,shifts:[...fixtureShifts]};
+  expect(effectiveDeclarations([plan],"2027-01-04","2027-01-08").upcoming).toEqual([plan]);
+  expect(effectiveDeclarations([plan],"2027-01-04","2027-01-09").current).toEqual(plan);
+});
+
+test("server expects approved kickoff weekdays only on or after Kickoff Saturday", async () => {
+  await db.query(`insert into ${table}(student_id,commitment,effective_week,kickoff_start,shifts,status,reviewed_at,reviewed_by,season_weekdays)
+    values ($1,'part_time','2027-01-11','2027-01-09',$2,'approved',now(),$3,array[1,6]::smallint[])`,
+    [id(1),JSON.stringify(fixtureShifts),id(3)]);
+  const result = await db.query(`select ts, team_attendance_private.season_plan_expected($1,ts) as expected
+    from unnest(array['2027-01-08T23:30:00Z','2027-01-09T16:00:00Z','2027-01-12T00:30:00Z',
+      '2027-01-13T00:30:00Z']::timestamptz[]) as ts`,[id(1)]);
+  expect(result.rows.map(row => row.expected)).toEqual([null,true,true,false]);
 });

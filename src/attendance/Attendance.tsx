@@ -2,7 +2,7 @@ import { CalendarDays, RefreshCw, Plus } from "lucide-react";
 import { AttendanceDataDashboard } from "./AttendanceDataDashboard";
 import { canSeeAttendanceData } from "./dataDashboard";
 import { ShiftSchedule } from "./ShiftSchedule";
-import { maySubmitShifts, mayReviewShifts } from "./shift-schedule-model";
+import { maySubmitShifts, mayManageShiftMeetings } from "./shift-schedule-model";
 import { PolicyHelp, LeadershipDashboard, MemberAttendance, StrikeWorkspace } from "./PolicyDashboard";
 import {
   useEffect,
@@ -1213,8 +1213,8 @@ function Workspace({
     : ["calendar", "notices", "strikes", "history", "how-to"];
   const canReadData = canSeeAttendanceData(profile, data);
   if (canReadData) tabs.splice(1, 0, "data");
-  const canSubmitShifts = maySubmitShifts(profile, data), canReviewShifts = mayReviewShifts(profile, data);
-  if (canSubmitShifts || canReviewShifts) tabs.splice(tabs.indexOf("calendar") + 1, 0, "shift-schedule");
+  const canSubmitShifts = maySubmitShifts(profile, data), canManageShiftMeetings = mayManageShiftMeetings(profile, data);
+  if (canSubmitShifts || canManageShiftMeetings) tabs.splice(tabs.indexOf("calendar") + 1, 0, "shift-schedule");
   tabs.splice(tabs.length-1,0,"stem-outreach");
   if (manager && canRequestForSelf) tabs.splice(tabs.indexOf("notices"), 0, "my-requests");
   if (profile.active && ['mentor','admin'].includes(profile.role)) tabs.splice(tabs.length-1,0,'volunteer-hours');
@@ -1304,8 +1304,8 @@ function Workspace({
         ))}
       </nav>
       {!["volunteer-hours","stem-outreach","data","shift-schedule"].includes(current) && <PolicyHelp/>}
-      {current === "shift-schedule" && (canSubmitShifts || canReviewShifts) &&
-        <ShiftSchedule key={profile.id} profile={profile} data={data} canSubmit={canSubmitShifts} canReview={canReviewShifts}/>}
+      {current === "shift-schedule" && (canSubmitShifts || canManageShiftMeetings) &&
+        <ShiftSchedule key={profile.id} profile={profile} data={data} canSubmit={canSubmitShifts} canManage={canManageShiftMeetings}/>}
       {current === "stem-outreach" && <OutreachHours key={profile.id}/>}
       {current === "volunteer-hours" && <VolunteerHours key={profile.id} profile={profile} meetings={data.meetings}/>}
       {current === "how-to" && <AttendanceHowTo canManage={!!data.policy?.can_manage_meetings} canReadTeam={manager} canRequest={canRequestForSelf}/>}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { minutesLabel, type Commitment } from "./shift-schedule-model";
+import { minutesLabel, weekdayGuidance, type Commitment } from "./shift-schedule-model";
 import { seasonPlan, type SeasonSession } from "./season-shift-plan";
 
 const date = new Intl.DateTimeFormat("en-US", {timeZone:"America/Denver", weekday:"short", month:"short", day:"numeric"});
@@ -35,7 +35,8 @@ export function SeasonShiftWeek({ week, sessions, commitment, onPlan, busy }: {
       </ul>}
     <div className="att-season-shift-summary" data-target-met={plan.missing === 0}>
       <p className="att-season-shift-total" role="status"><strong>{minutesLabel(plan.minutes)} of {minutesLabel(plan.target)}</strong> planned
-        {plan.missing > 0 ? ` · ${minutesLabel(plan.missing)} below your target` : " · Target met"}</p>
+        {plan.missing > 0 ? ` · ${minutesLabel(plan.missing)} below your target` : " · Target met"}
+        {plan.missing > 0 && <><br/>{weekdayGuidance(plan.needed)}</>}</p>
       <progress value={Math.min(plan.minutes, plan.target)} max={plan.target} aria-hidden="true"/>
       {shortWeek && plan.meetings.length > 0 && <p className="att-muted">This week needs leadership review because there’s no Saturday meeting or not enough scheduled hours.</p>}
       <button type="button" disabled={busy || !plan.selected.length || (!shortWeek && plan.missing > 0)}

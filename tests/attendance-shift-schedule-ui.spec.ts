@@ -10,7 +10,7 @@ const proposal: Declaration = {
   reviewed_at:null,decision:null,
 };
 
-async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = [], sessions: {id:string;title:string;starts_at:string;ends_at:string;phase:string}[] = []) {
+async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = [], sessions: {id:string;title:string;starts_at:string;ends_at:string;phase:string}[] = [], reviewer = role === "mentor") {
   const id = role === "student" ? student : staff;
   const manager = role !== "student", participant = role !== "mentor";
   const calls: { method:string; body:any }[] = [];
@@ -30,6 +30,7 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
     };
     else if (path === "notification_center") json = {unread:0,attention:[],items:[],has_more:false};
     else if (path === "team_dashboard_context") json = {name:"Synthetic user",role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
+    else if (path === "team_attendance_can_review_shifts") json = reviewer;
     else if (path === "team_attendance_season_plan_sessions") json = sessions;
     else if (path === "team_attendance_shift_declarations") {
       if (method === "GET") {
@@ -66,7 +67,8 @@ test("student submits a private part-time proposal on a phone and can withdraw t
   await expect(page.getByRole("heading",{name:"Shift schedule",exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Team review"})).toHaveCount(0);
   await page.getByLabel("Participation commitment").selectOption("part_time");
-  await page.getByLabel("First week").fill("2027-01-11");
+  await expect(page.getByLabel("First week")).toHaveValue("2027-01-11");
+  await expect(page.getByText(/Your schedule starts Saturday, Jan. 9 at kickoff/)).toBeVisible();
   for (const day of ["Wednesday", "Sunday"]) {
     await expect(page.getByRole("checkbox",{name:day,exact:true})).toHaveCount(0);
   }
@@ -77,14 +79,27 @@ test("student submits a private part-time proposal on a phone and can withdraw t
     await expect(page.getByLabel(day + " end")).toHaveValue("21:00");
     await checkbox.uncheck();
   }
-  await page.getByRole("checkbox",{name:"Saturday",exact:true}).check();
+  const saturday = page.getByRole("checkbox",{name:"Saturday",exact:true});
+  await expect(saturday).toBeChecked();
+  await expect(saturday).toBeDisabled();
+  const summary = page.getByRole("status").filter({hasText:"planned"});
+  const submit = page.getByRole("button",{name:"Submit for review"});
+  await expect(summary).toContainText("7h of 10h");
+  await expect(summary).toContainText("Pick at least 1 more weekday.");
+  await expect(submit).toBeDisabled();
+  await page.getByLabel("Participation commitment").selectOption("full_time");
+  await expect(summary).toContainText("7h of 16h");
+  await expect(summary).toContainText("Pick at least 3 more weekdays.");
+  await page.getByRole("checkbox",{name:"Monday",exact:true}).check();
+  await expect(summary).toContainText("Pick at least 2 more weekdays.");
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await expect(summary).toContainText("10h 30m of 10h");
   await expect(page.getByLabel("Saturday start")).toHaveValue("09:00");
   await expect(page.getByLabel("Saturday end")).toHaveValue("16:00");
-  await expect(page.getByText("7h",{exact:true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.getByRole("button",{name:"Submit for review"}).click();
   await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
-  expect(calls).toEqual([{method:"POST",body:{student_id:student,commitment:"part_time",effective_week:"2027-01-11",shifts:proposal.shifts}}]);
+  expect(calls).toEqual([{method:"POST",body:{student_id:student,commitment:"part_time",effective_week:"2027-01-11",shifts:[{day:1,start:1050,end:1260},...proposal.shifts]}}]);
   await page.getByText("Need to change this proposal?").click();
   await page.getByRole("button",{name:"Withdraw pending proposal"}).click();
   await expect(page.getByRole("heading",{name:"Submit a schedule"})).toBeVisible();
@@ -103,7 +118,7 @@ test("mentor can review pending declarations without writing to attendance", asy
 });
 test("dual-role Admin Lead reviews others but can't approve their own pending schedule", async ({page}) => {
   const calls = await fixture(page,"admin_lead",[{...proposal,student_id:staff,id:"own"}],
-    [{...proposal,student_id:other}]);
+    [{...proposal,student_id:other}],[],true);
   await page.goto("/#attendance/shift-schedule");
   await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
   await expect(page.getByRole("button",{name:"Approve schedule"})).toHaveCount(0);
@@ -117,19 +132,20 @@ test("dual-role Admin Lead reviews others but can't approve their own pending sc
 test("student chooses actual weekday plus the locked Saturday on a phone", async ({page}) => {
   await page.setViewportSize({width:390,height:850});
   const calls=await fixture(page,"student",[],[],[
-    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:30:00Z",phase:"build"},
-    {id:"wed",title:"Wednesday special",starts_at:"2026-12-17T00:30:00Z",ends_at:"2026-12-17T04:00:00Z",phase:"build"},
-    {id:"sun",title:"Sunday special",starts_at:"2026-12-20T16:00:00Z",ends_at:"2026-12-20T23:00:00Z",phase:"build"},
-    {id:"sat",title:"Saturday shop",starts_at:"2026-12-19T16:00:00Z",ends_at:"2026-12-19T23:00:00Z",phase:"build"},
+    {id:"mon",title:"Monday shop",starts_at:"2027-01-12T00:30:00Z",ends_at:"2027-01-12T04:30:00Z",phase:"build"},
+    {id:"wed",title:"Wednesday special",starts_at:"2027-01-14T00:30:00Z",ends_at:"2027-01-14T04:00:00Z",phase:"build"},
+    {id:"sun",title:"Sunday special",starts_at:"2027-01-17T16:00:00Z",ends_at:"2027-01-17T23:00:00Z",phase:"build"},
+    {id:"sat",title:"Saturday shop",starts_at:"2027-01-16T16:00:00Z",ends_at:"2027-01-16T23:00:00Z",phase:"build"},
   ]);
   await page.goto("/#attendance/shift-schedule");
   await page.getByLabel("Participation commitment").selectOption("part_time");
-  await page.getByLabel("First week (choose a Monday)").fill("2026-12-14");
+  await page.getByLabel("First week (choose a Monday)").fill("2027-01-11");
   await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeDisabled();
   await expect(page.getByRole("checkbox",{name:/Saturday shop/})).toBeChecked();
   await expect(page.getByText(/Wednesday special|Sunday special/)).toHaveCount(0);
   const monday = page.getByRole("checkbox",{name:/Monday shop/});
   await expect(monday).toHaveAccessibleName(/5:30 PM to 9:30 PM/);
+  await expect(page.getByRole("status").filter({hasText:"Pick at least 1 more weekday."})).toBeVisible();
   await monday.check();
   await expect(page.getByRole("status").filter({hasText:"11h of 10h"})).toBeVisible();
   await page.getByRole("button",{name:"Submit season schedule for review"}).click();
@@ -139,13 +155,13 @@ test("student chooses actual weekday plus the locked Saturday on a phone", async
 for (const width of [320, 1280]) test(`recurring shift cards fit a ${width}px screen and reflect the weekly target`, async ({page}) => {
   await page.setViewportSize({width,height:900});
   const calls = await fixture(page,"student",[],[],[
-    {id:"mon",title:"Monday shop",starts_at:"2026-12-15T00:30:00Z",ends_at:"2026-12-15T04:00:00Z",phase:"build"},
-    {id:"thu",title:"Thursday shop",starts_at:"2026-12-18T00:30:00Z",ends_at:"2026-12-18T04:00:00Z",phase:"build"},
-    {id:"sat",title:"Saturday shop",starts_at:"2026-12-19T16:00:00Z",ends_at:"2026-12-19T23:00:00Z",phase:"build"},
+    {id:"mon",title:"Monday shop",starts_at:"2027-01-12T00:30:00Z",ends_at:"2027-01-12T04:00:00Z",phase:"build"},
+    {id:"thu",title:"Thursday shop",starts_at:"2027-01-15T00:30:00Z",ends_at:"2027-01-15T04:00:00Z",phase:"build"},
+    {id:"sat",title:"Saturday shop",starts_at:"2027-01-16T16:00:00Z",ends_at:"2027-01-16T23:00:00Z",phase:"build"},
   ]);
   await page.goto("/#attendance/shift-schedule");
   await page.getByLabel("Participation commitment").selectOption("part_time");
-  await page.getByLabel("First week (choose a Monday)").fill("2026-12-14");
+  await page.getByLabel("First week (choose a Monday)").fill("2027-01-11");
   const submit = page.getByRole("button",{name:"Submit season schedule for review"});
   await expect(submit).toBeDisabled();
   const monday = page.getByRole("checkbox",{name:/Monday shop/});
@@ -157,4 +173,18 @@ for (const width of [320, 1280]) test(`recurring shift cards fit a ${width}px sc
   await expect(submit).toBeEnabled();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   expect(calls).toHaveLength(0);
+});
+
+test("ordinary Admin Lead submits a personal plan but has only meeting setup", async ({page}) => {
+  const calls = await fixture(page,"admin_lead",[],[{...proposal,student_id:other}]);
+  await page.goto("/#attendance/shift-schedule");
+  await expect(page.getByText("Admin Leads also need to submit their own schedule.")).toBeVisible();
+  await page.getByRole("button",{name:"Meeting setup",exact:true}).click();
+  await expect(page.getByRole("button",{name:"Approve schedule"})).toHaveCount(0);
+  await page.getByRole("button",{name:"My schedule"}).click();
+  await page.getByLabel("Participation commitment").selectOption("part_time");
+  await page.getByRole("checkbox",{name:"Monday",exact:true}).check();
+  await page.getByRole("button",{name:"Submit for review"}).click();
+  await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
+  expect(calls[0].body.student_id).toBe(staff);
 });

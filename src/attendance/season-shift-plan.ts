@@ -1,7 +1,6 @@
-import { currentWeek, isRegularShiftDay, type Commitment } from "./shift-schedule-model";
+import { currentWeek, isRegularShiftDay, requiredMinutes, weekdaysNeeded, type Commitment } from "./shift-schedule-model";
 
 export type SeasonSession = { id: string; title: string; starts_at: string; ends_at: string; phase?: "build" | "competition" | null };
-export const requiredMinutes: Record<Commitment, number> = { full_time: 960, part_time: 600 };
 
 const localDay = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "America/Denver" });
 export const meetingDay = (stamp: string | number) => {
@@ -18,17 +17,25 @@ export function seasonPlan(week: string, sessions: SeasonSession[], weekdaySelec
   }).sort((a,b) => a.start - b.start || a.id.localeCompare(b.id));
   const unique = [...new Map(meetings.map(m => [m.id, m])).values()];
   const selected = unique.filter(m => m.saturday || weekdaySelection.has(m.id));
-  // Credit elapsed time once if two sessions overlap.
+  const minutes = elapsedMinutes(selected);
+  const target = requiredMinutes[commitment];
+  const remainingDays = [...new Set(unique.filter(m => !m.saturday && !weekdaySelection.has(m.id))
+    .map(m => meetingDay(m.start)))];
+  const needed = weekdaysNeeded(remainingDays, target, extra => elapsedMinutes(unique.filter(m =>
+    m.saturday || weekdaySelection.has(m.id) || extra.includes(meetingDay(m.start)))));
+  return {
+    meetings: unique, selected, minutes, target, needed,
+    missing: Math.max(0, target - minutes),
+    saturdayScheduled: unique.some(m => m.saturday),
+  };
+}
+
+// Credit elapsed time once if two sessions overlap. Meetings are sorted by start.
+function elapsedMinutes(selected: {start: number; end: number}[]) {
   let total = 0, latestEnd = -Infinity;
   for (const m of selected) {
     total += Math.max(0, m.end - Math.max(m.start, latestEnd));
     latestEnd = Math.max(latestEnd, m.end);
   }
-  const minutes = Math.floor(total / 60_000);
-  const target = requiredMinutes[commitment];
-  return {
-    meetings: unique, selected, minutes, target,
-    missing: Math.max(0, target - minutes),
-    saturdayScheduled: unique.some(m => m.saturday),
-  };
+  return Math.floor(total / 60_000);
 }
