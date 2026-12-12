@@ -62,6 +62,7 @@ test.beforeEach(async () => {
   await db.exec(readFileSync("supabase/migrations/20261210031500_attendance_season_shift_plans.sql","utf8"));
   await db.exec(readFileSync("supabase/migrations/20261212001120_attendance_shift_kickoff_review.sql","utf8"));
   await db.exec(readFileSync("supabase/migrations/20261212001519_attendance_weekly_shift_hours.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261212004900_attendance_weekly_review_context.sql","utf8"));
 });
 test.afterEach(() => db.close());
 
@@ -269,10 +270,13 @@ test("weekly makeup replaces lost hours without changing the optional day or abs
   const report = async (team = false, w = week) => (await db.query<any>(
     `select public.team_attendance_weekly_shift_hours(${w},$1) as rows`,[team])).rows[0].rows;
   await as(1);
-  expect(await report()).toMatchObject([{student_id:id(1),target_minutes:600,credited_minutes:630,makeup_minutes:210,incomplete:1,state:"met"}]);
+  expect(await report()).toMatchObject([{student_id:id(1),target_minutes:600,credited_minutes:630,makeup_minutes:210,incomplete:1,state:"met",
+    scheduled_attended:1,scheduled_completed:2,saturday:"recorded",pending_change:false,
+    expected_meetings:[{id:id(10)},{id:id(12)}], makeup_options:[],checkouts_to_review:[]}]);
   await expect(report(true)).rejects.toThrow(/Attendance access required/);
   await as(3);
-  expect(await report(true)).toMatchObject([{student_id:id(1),state:"met"},{student_id:id(2),target_minutes:960,state:"not_configured"}]);
+  expect(await report(true)).toMatchObject([{student_id:id(1),state:"met",expected_meetings:[],makeup_options:[],
+    checkouts_to_review:[{id:id(14)}]},{student_id:id(2),target_minutes:960,state:"not_configured",saturday:"not_scheduled"}]);
   expect(await report(true,thisWeek)).toMatchObject([{student_id:id(1),state:"not_configured",credited_minutes:0},{student_id:id(2),state:"not_configured"}]);
   await db.exec(`reset role; update public.team_attendance set left_at=null where meeting_id in ('${id(11)}','${id(13)}');`);
   await as(1);
@@ -280,4 +284,18 @@ test("weekly makeup replaces lost hours without changing the optional day or abs
   await db.exec("reset role");
   expect((await db.query(`select review_status,physical_status from public.team_attendance where meeting_id=$1`,[id(10)])).rows).toEqual([{review_status:"denied",physical_status:"absent"}]);
   expect((await db.query(`select required from public.team_meeting_members where meeting_id=$1`,[id(11)])).rows).toEqual([{required:false}]);
+});
+
+test("a pending change is flagged without replacing the approved coverage", async () => {
+  await db.query(`insert into ${table}(student_id,commitment,effective_week,shifts,status,reviewed_at,reviewed_by,season_weekdays)
+    values ($1,'part_time',${thisWeek},$2,'approved',now(),$3,array[1,6]::smallint[])`,
+    [id(1),JSON.stringify(fixtureShifts),id(3)]);
+  await as(1);
+  await db.query(`insert into ${table}(commitment,effective_week,shifts)
+    values ('full_time',${thisWeek},$1)`,[JSON.stringify(fixtureShifts)]);
+  const report = async () => (await db.query<any>(
+    `select public.team_attendance_weekly_shift_hours(${thisWeek},false) as rows`)).rows[0].rows;
+  expect(await report()).toMatchObject([{pending_change:true,commitment:"part_time",target_minutes:600}]);
+  await as(2);
+  expect(await report()).toEqual([]);
 });

@@ -1,7 +1,10 @@
+import { WeeklyNoticeContext } from "./WeeklyNoticeContext";
 import { CalendarDays, RefreshCw, Plus } from "lucide-react";
+import { WeeklyShiftHours } from "./WeeklyShiftHours";
 import { AttendanceDataDashboard } from "./AttendanceDataDashboard";
 import { canSeeAttendanceData } from "./dataDashboard";
 import { ShiftSchedule } from "./ShiftSchedule";
+import { AdultCoverage } from "./AdultCoverage";
 import { maySubmitShifts, mayManageShiftMeetings } from "./shift-schedule-model";
 import { PolicyHelp, LeadershipDashboard, MemberAttendance, StrikeWorkspace } from "./PolicyDashboard";
 import {
@@ -833,6 +836,7 @@ function AttendanceEditor({
   data: Data;
   run: Run;
 }) {
+  const [noticeOpen, setNoticeOpen] = useState(false);
   const [physical, setPhysical] = useState(a.physical_status);
   const [review, setReview] = useState(a.review_status);
   const automaticChange=automaticAbsenceCorrection(data,m,{...a,
@@ -969,8 +973,9 @@ function AttendanceEditor({
         </form>
       </details>}
       <StrikeList data={data} attendance={a} run={run} />
-      {m.meeting_type!=='stem_outreach'&&canReview(data)&&<details data-strike>
+      {m.meeting_type!=='stem_outreach'&&canReview(data)&&<details data-strike onToggle={e => setNoticeOpen(e.currentTarget.open)}>
         <summary>Assign attendance notice</summary>
+        {noticeOpen && <WeeklyNoticeContext data={data} meeting={m} studentIds={[a.student_id]}/>}
         <form
           className="att-form"
           onSubmit={(e) => {
@@ -1216,6 +1221,8 @@ function Workspace({
   if (canReadData) tabs.splice(1, 0, "data");
   const canSubmitShifts = maySubmitShifts(profile, data), canManageShiftMeetings = mayManageShiftMeetings(profile, data);
   if (canSubmitShifts || canManageShiftMeetings) tabs.splice(tabs.indexOf("calendar") + 1, 0, "shift-schedule");
+  const canPlanAdultCoverage = profile.active && profile.role === "mentor";
+  if (canPlanAdultCoverage) tabs.splice(tabs.indexOf("calendar") + 1, 0, "adult-coverage");
   tabs.splice(tabs.length-1,0,"stem-outreach");
   if (manager && canRequestForSelf) tabs.splice(tabs.indexOf("notices"), 0, "my-requests");
   if (profile.active && ['mentor','admin'].includes(profile.role)) tabs.splice(tabs.length-1,0,'volunteer-hours');
@@ -1291,7 +1298,7 @@ function Workspace({
             href={`#attendance/${name}`}
             aria-current={current === name ? "page" : undefined}
           >
-            {name === "data" ? "Attendance data" : name === "shift-schedule" ? "Shift schedule" : name === "stem-outreach" ? "STEM outreach hours" : name === "my-requests" ? "My Requests" : name === "volunteer-hours" ? "Volunteer hours" : name === "how-to" ? "How to use Attendance" : name === "strikes" ? "Attendance Notices" : name === "notices" ? (manager ? "Absence & Schedule Requests" : "My Requests") : label(name)}
+            {name === "adult-coverage" ? "Adult coverage" : name === "data" ? "Attendance data" : name === "shift-schedule" ? "Shift schedule" : name === "stem-outreach" ? "STEM outreach hours" : name === "my-requests" ? "My Requests" : name === "volunteer-hours" ? "Volunteer hours" : name === "how-to" ? "How to use Attendance" : name === "strikes" ? "Attendance Notices" : name === "notices" ? (manager ? "Absence & Schedule Requests" : "My Requests") : label(name)}
             {["notices", "my-requests"].includes(name) && (
               <span>
                 {
@@ -1304,9 +1311,10 @@ function Workspace({
           </a>
         ))}
       </nav>
-      {!["volunteer-hours","stem-outreach","data","shift-schedule"].includes(current) && <PolicyHelp/>}
+      {!["volunteer-hours","stem-outreach","data","shift-schedule","adult-coverage"].includes(current) && <PolicyHelp/>}
       {current === "shift-schedule" && (canSubmitShifts || canManageShiftMeetings) &&
         <ShiftSchedule key={profile.id} profile={profile} data={data} canSubmit={canSubmitShifts} canManage={canManageShiftMeetings}/>}
+      {current === "adult-coverage" && canPlanAdultCoverage && <AdultCoverage key={profile.id} meetings={data.meetings}/>}
       {current === "stem-outreach" && <OutreachHours key={profile.id}/>}
       {current === "volunteer-hours" && <VolunteerHours key={profile.id} profile={profile} meetings={data.meetings}/>}
       {current === "how-to" && <AttendanceHowTo canManage={!!data.policy?.can_manage_meetings} canReadTeam={manager} canRequest={canRequestForSelf}/>}
@@ -1340,6 +1348,7 @@ function Workspace({
             setRosterSync(`Added ${result.added}; newly required ${result.promoted}; preserved for review ${result.skipped}.`);
           }, "Meeting rosters synced")}>Sync meeting rosters</button><p>Updates upcoming and in-progress All active students and Registered students only meetings until their scheduled end. Closed and finalized meetings are excluded. Existing attendance decisions are preserved.</p>{rosterSync && <p role="status">{rosterSync}</p>}</details>}
           {!manager&&(()=>{const next=[...data.meetings].filter(m=>Date.parse(m.ends_at)>Date.now()&&data.snapshots.some(s=>s.meeting_id===m.id&&s.student_id===profile.id&&s.required)).sort((a,b)=>Date.parse(a.starts_at)-Date.parse(b.starts_at))[0];return next?<section className="att-next-meeting"><div><small>Next required meeting</small><h3>{next.title}</h3><p>{time(next.starts_at)}</p></div><button onClick={()=>setSelected(next.id)}>{data.attendance.some(a=>a.meeting_id===next.id&&a.student_id===profile.id&&a.checked_in_at&&!a.left_at&&['present','late'].includes(a.physical_status))?'View meeting / check out':'View meeting / check in'}</button></section>:<p className="att-muted">No upcoming required meetings. Your other meetings and records are below.</p>;})()}
+          {!selectedMeeting && canSubmitShifts && <WeeklyShiftHours key={profile.id} data={data} summary openMeeting={setSelected}/>}
           {!selectedMeeting && canRequestForSelf && currentAttendanceMeetings.length>0 && <section aria-label="Your current attendance"><Student data={{...ownData,meetings:currentAttendanceMeetings}} id={profile.id} run={run} presenceOnly/></section>}
           <MeetingCalendar
             meetings={data.meetings}
