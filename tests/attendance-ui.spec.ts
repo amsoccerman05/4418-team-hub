@@ -178,6 +178,11 @@ async function mock(page: Page, role = "student", options: { active?: boolean; c
       else if (path.endsWith("/team_dashboard_context")) result = {name:'Team member',role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
       else if (path.endsWith("/team_attendance_outreach_summary")) result={goal:{target_hours:10,version:1},available_years:[2026,2025],period:{start_year:body.period_start_year??2026,current_start_year:2026,start_date:`${body.period_start_year??2026}-05-01`,end_date:`${(body.period_start_year??2026)+1}-04-30`,time_zone:'America/Denver'},can_configure:['mentor','admin'].includes(role),members:(role==='student'?data.members.filter(m=>m.student_id===user.id):data.members).map(m=>({student_id:m.student_id,display_name:m.display_name,hours:2.5,missing_checkouts:1}))};
       else if (path.endsWith("/team_attendance_policy_context")) result = data.policy || {user_id:user.id,can_review:role==="mentor",can_review_requests:role==="mentor",can_read_team:role!=="student",can_manage_meetings:role!=="student",can_start_year:role==="mentor",strike_year_start:null,people:[],warnings:[]};
+      else if (path.endsWith("/team_attendance_weekly_shift_hours")) {
+        expect(body.week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        if (body.team_view) expect(["mentor","admin","admin_lead"]).toContain(role);
+        result = [];
+      }
       else if (path.endsWith("/team_meetings")) result = data.meetings;
       else if (path.endsWith("/team_attendance")) result = data.attendance;
       else if (path.endsWith("/team_meeting_members")) result = data.snapshots;

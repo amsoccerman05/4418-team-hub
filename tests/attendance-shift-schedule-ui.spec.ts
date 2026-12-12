@@ -10,7 +10,7 @@ const proposal: Declaration = {
   reviewed_at:null,decision:null,
 };
 
-async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = [], sessions: {id:string;title:string;starts_at:string;ends_at:string;phase:string}[] = [], reviewer = role === "mentor") {
+async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", own: Declaration[], team: Declaration[] = [], sessions: {id:string;title:string;starts_at:string;ends_at:string;phase:string}[] = [], reviewer = role === "mentor", reports: unknown[] | null = null) {
   const id = role === "student" ? student : staff;
   const manager = role !== "student", participant = role !== "mentor";
   const calls: { method:string; body:any }[] = [];
@@ -32,9 +32,9 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
     else if (path === "team_dashboard_context") json = {name:"Synthetic user",role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
     else if (path === "team_attendance_can_review_shifts") json = reviewer;
     else if (path === "team_attendance_weekly_shift_hours") {
-      expect(body.team_view).toBe(false);
+      expect(body.team_view).toBe(manager && role === "mentor");
       expect(body.week).toBe("2026-12-07");
-      json = [{student_id:id,commitment:"part_time",target_minutes:600,credited_minutes:630,
+      json = reports ?? [{student_id:id,commitment:"part_time",target_minutes:600,credited_minutes:630,
         makeup_minutes:210,incomplete:0,unfinalized:0,meeting_count:3,state:"met"}];
     }
     else if (path === "team_attendance_season_plan_sessions") json = sessions;
@@ -60,7 +60,7 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
           json = [row];
         }
       }
-    } else if (!["user","team_attendance_sync_my_rosters","team_attendance_roster","planning_my_work_context","pit_issues","team_meetings","team_attendance","team_meeting_members","team_attendance_strikes"].includes(path ?? "")) throw Error("Unexpected test request: " + path);
+    } else if (!["user","team_attendance_sync_my_rosters","team_attendance_roster","planning_my_work_context","pit_issues","team_meetings","team_attendance","team_meeting_members","team_attendance_strikes","team_attendance_history"].includes(path ?? "")) throw Error("Unexpected test request: " + path);
     return route.fulfill({json});
   });
   return calls;
@@ -203,4 +203,35 @@ test("student sees their weekly total and makeup credit", async ({page}) => {
   await expect(page.getByRole("list",{name:"Your weekly hours"})).toContainText("10h 30m of 10h");
   await expect(page.getByText("7h on scheduled days · 3h 30m makeup",{exact:true})).toBeVisible();
   await expect(page.getByRole("progressbar",{name:"Weekly hours progress"})).toHaveAttribute("max","600");
+});
+
+test("student calendar shows own expected days, logged time and makeup options", async ({page}) => {
+  await fixture(page,"student",[],[],[],false,[{student_id:student,commitment:"part_time",target_minutes:600,
+    credited_minutes:420,makeup_minutes:0,incomplete:0,unfinalized:0,meeting_count:3,state:"in_progress",saturday:"upcoming",
+    expected_meetings:[{id:"tue",title:"Tuesday shop",starts_at:"2026-12-09T00:30:00Z"},
+      {id:"sat",title:"Saturday shop",starts_at:"2026-12-12T16:00:00Z"}],
+    makeup_options:[{id:"thu",title:"Thursday shop",starts_at:"2026-12-11T00:30:00Z"}]}]);
+  await page.goto("/#attendance/calendar");
+  const summary = page.getByRole("region",{name:"This week’s attendance"});
+  await expect(summary).toContainText("7h of 10h");
+  await expect(summary).toContainText("Expected: Tue, Sat");
+  await expect(summary).toContainText("Saturday: Upcoming");
+  await expect(summary.getByRole("button",{name:"Thu · Thursday shop"})).toBeVisible();
+  await expect(page.getByText("Attendance review queue")).toHaveCount(0);
+});
+
+test("mentor weekly report separates coverage and makeup and shows review flags", async ({page}) => {
+  await fixture(page,"mentor",[],[],[],true,[{student_id:student,commitment:"part_time",target_minutes:600,
+    credited_minutes:630,makeup_minutes:210,incomplete:1,unfinalized:0,meeting_count:3,state:"met",saturday:"recorded",
+    scheduled_completed:2,scheduled_attended:1,pending_change:true,
+    checkouts_to_review:[{id:"tue",title:"Tuesday shop",starts_at:"2026-12-09T00:30:00Z"}]}]);
+  await page.goto("/#attendance/data");
+  await page.getByText("Weekly commitment hours",{exact:true}).click();
+  await expect(page.getByText(/1 of 2 finalized meeting slots covered/)).toBeVisible();
+  await expect(page.getByText(/1 met target so far/)).toBeVisible();
+  const queue = page.getByRole("region",{name:"Attendance review queue"});
+  await expect(queue).toContainText("Alex Example");
+  await expect(queue).toContainText("Shift change pending");
+  await expect(queue).toContainText("Reached target with makeup hours");
+  await expect(queue.getByRole("button",{name:"Tue · Tuesday shop"})).toBeVisible();
 });

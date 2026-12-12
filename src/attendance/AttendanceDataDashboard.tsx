@@ -201,7 +201,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         <p>See who showed up, when they arrived or left, and what still needs review.</p></div>
       <span className="att-badge">Private leadership view</span>
     </div>
-    <WeeklyShiftHours data={data} team/>
+    <WeeklyShiftHours data={data} team openMeeting={openMeeting}/>
     <section className="att-panel" aria-label="Attendance data filters">
       <div className="att-data-filters">
         <label>From (Mountain)<input type="date" value={period.from} onChange={e => update({ from: e.target.value })}/></label>
