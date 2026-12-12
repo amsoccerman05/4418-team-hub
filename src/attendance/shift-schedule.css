@@ -81,3 +81,10 @@
   .att-shift-setup { grid-template-columns: minmax(0, 1fr); }
   .att-season-shift-summary button { width: 100%; }
 }
+
+.att-weekly-hours-list { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); }
+.att-weekly-hours-list > li { padding: 12px; border: 1px solid var(--suite-border); border-radius: 10px; min-width: 0; }
+.att-weekly-hours-heading { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
+.att-weekly-hours-list p { margin: 7px 0; }
+.att-weekly-hours-list progress { width: 100%; accent-color: var(--suite-primary); }

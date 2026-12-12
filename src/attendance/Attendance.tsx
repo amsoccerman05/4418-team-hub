@@ -42,6 +42,7 @@ import { MeetingEditor } from "./MeetingEditor";
 import { ParticipantRosterSync } from "./ParticipantRosterSync";
 import { AutomaticAbsencePreview } from "./AutomaticAbsencePreview";
 import { attendanceMeetingId } from "./meeting-route";
+import { defaultNoticeTime, resolveNoticeTime } from "./notice-time";
 import { checkInSuccessMessage } from "./checkInResult";
 import { automaticAbsenceStrikePreview, automaticAbsenceFinalizationConfirmation, automaticAbsenceCorrection } from "./automaticAbsenceStrikes";
 const time = (s: string | null) =>
@@ -1639,6 +1640,8 @@ function NoticeForm({
   const [kind, setKind] = useState<string>(
     active ? "early" : a.notice_type || "absent",
   );
+  const noticeKind = active ? "early" : kind;
+  const savedExpected = a.notice_type === noticeKind ? a.expected_at : null;
   if (m.status === "finalized" || Date.now() >= Date.parse(m.ends_at))
     return null;
   return (
@@ -1654,10 +1657,9 @@ function NoticeForm({
                 p: {
                   meeting_id: m.id,
                   version: a.version,
-                  notice_type: active ? "early" : kind,
-                  expected_at: text(f, "expected")
-                    ? new Date(text(f, "expected")).toISOString()
-                    : null,
+                  notice_type: noticeKind,
+                  expected_at: noticeKind === "absent" ? null
+                    : resolveNoticeTime(text(f, "expected"),m.starts_at,m.ends_at,savedExpected),
                   reason: text(f, "reason"),
                 },
               }),
@@ -1682,17 +1684,20 @@ function NoticeForm({
           </select>
         </label>
         {(active || kind !== "absent") && (
-          <label>
+          <div><label>
             {active || kind === "early"
               ? "Expected departure"
               : "Expected arrival"}
             <input
+              key={`${m.id}:${noticeKind}`}
               type="datetime-local"
               name="expected"
-              defaultValue={localTime(a.expected_at ?? null)}
+              aria-describedby={`att-expected-zone-${a.id}`}
+              defaultValue={defaultNoticeTime(m.starts_at,m.ends_at,noticeKind === "early" ? "early" : "late",savedExpected)}
               required
             />
           </label>
+          <small id={`att-expected-zone-${a.id}`}>Mountain Time. Change the time to when you expect to arrive or leave.</small></div>
         )}
         <label>
           Reason

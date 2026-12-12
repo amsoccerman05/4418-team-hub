@@ -1,3 +1,4 @@
+import { WeeklyShiftHours } from "./WeeklyShiftHours";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BarChart3, Clock, LogOut } from "lucide-react";
 import { label, loadMeetingOpenings, type Data } from "./service";
@@ -200,6 +201,7 @@ export function AttendanceDataDashboard({ data, openMeeting }: { data: Data; ope
         <p>See who showed up, when they arrived or left, and what still needs review.</p></div>
       <span className="att-badge">Private leadership view</span>
     </div>
+    <WeeklyShiftHours data={data} team/>
     <section className="att-panel" aria-label="Attendance data filters">
       <div className="att-data-filters">
         <label>From (Mountain)<input type="date" value={period.from} onChange={e => update({ from: e.target.value })}/></label>

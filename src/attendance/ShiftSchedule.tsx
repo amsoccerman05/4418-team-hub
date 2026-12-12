@@ -1,3 +1,4 @@
+import { WeeklyShiftHours } from "./WeeklyShiftHours";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { rpc, supabase, type Data, type Profile } from "./service";
@@ -288,6 +289,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
       {teamRows.length > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 15)}>Show more</button>}
       </>}
     </> : canSubmit && <>
+      <WeeklyShiftHours data={data}/>
       {effective.current && <section className="att-panel att-shift-card">
         <h3>Current approved schedule · {commitments[effective.current.commitment]}</h3><ScheduleDetails row={effective.current}/>
       </section>}

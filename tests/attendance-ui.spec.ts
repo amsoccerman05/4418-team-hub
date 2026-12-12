@@ -1,3 +1,4 @@
+import { noticeTimeInput } from "../src/attendance/notice-time";
 import { buildAttendanceTiming } from "../src/attendance/attendanceTiming";
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { summary, strikeAction, meetingState, attendanceDuration, checkInControls, noticeTiming, type Data } from "../src/attendance/service";
@@ -733,12 +734,8 @@ for (const width of [390, 1440])
     await page
       .getByLabel("How will your attendance be affected?")
       .selectOption("late");
-    const expected = await page.evaluate(() => {
-      const d = new Date("2026-09-10T17:45:00Z");
-      return new Date(+d - d.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-    });
+    const expected = "2026-09-10T11:45";
+    await expect(page.getByLabel("Expected arrival")).toHaveValue("2026-09-10T11:15");
     await page.getByLabel("Expected arrival").fill(expected);
     await page.getByRole("textbox", { name: "Reason", exact: true }).fill("Transportation");
     await page
@@ -970,7 +967,7 @@ for(const width of [390,1440])test(`policy lead personal requests and future con
  for(const kind of ['absent','late','early']){
   await d.getByText(calls.length?'Edit request':'Report attendance issue',{exact:true}).click();
   await d.getByLabel('How will your attendance be affected?').selectOption(kind);
-  if(kind!=='absent')await d.getByLabel(kind==='late'?'Expected arrival':'Expected departure',{exact:true}).fill('2026-09-10T18:00');
+  if(kind!=='absent')await d.getByLabel(kind==='late'?'Expected arrival':'Expected departure',{exact:true}).fill('2026-09-10T12:00');
   await d.getByRole('textbox',{name:'Reason',exact:true}).fill('Confirmed school activity');await d.getByRole('button',{name:'Report an attendance issue',exact:true}).click();
   await expect.poll(()=>calls.at(-1)?.p.notice_type).toBe(kind);
   expect(calls.at(-1).p.student_id).toBeUndefined();
@@ -1199,11 +1196,8 @@ function personalRequestFixture(data: Data, userId: string, reviewer = false) {
     { student_id: userId, display_name: userId === lead ? "Lee Lead" : "Alex Student", member_status: "registered", team_area: "Build" },
   ];
 }
-async function localInput(page: Page, iso: string) {
-  return page.evaluate(value => {
-    const date = new Date(value);
-    return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  }, iso);
+async function localInput(_page: Page, iso: string) {
+  return noticeTimeInput(iso);
 }
 async function assertPersonalRequestControls(page: Page) {
   const workspace = page.locator(".attendance-section");
@@ -2268,3 +2262,26 @@ for (const role of ["student", "project_lead", "lead"]) {
     await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toHaveCount(0);
   });
 }
+
+test("a student can check in and out on a Not required makeup day", async ({page}) => {
+  const {data,calls}=await mock(page,"student",{configure:data=>{
+    data.meetings[0].meeting_type="other";
+    data.meetings[0].requirement="optional";
+    data.attendance[0].review_status="not_required";
+    data.snapshots[0].required=false;
+  }});
+  await page.goto("/#attendance/calendar");
+  await page.getByRole("button",{name:/Preseason build/}).click();
+  const d=page.getByRole("dialog");
+  await expect(d.getByText("You are not required at this meeting",{exact:true})).toBeVisible();
+  await d.getByLabel("6-digit meeting code").fill("123456");
+  await d.getByRole("button",{name:"Check in",exact:true}).click();
+  await expect(d.getByText("Check-in recorded",{exact:true})).toBeVisible();
+  await d.getByRole("button",{name:"Check out",exact:true}).click();
+  await d.getByRole("button",{name:"Confirm check-out",exact:true}).click();
+  await expect(d.getByText("Checked out",{exact:true})).toBeVisible();
+  expect(calls).toEqual([{meeting_id:"m1",code:"123456"},{meeting_id:"m1"}]);
+  expect(data.snapshots[0].required).toBe(false);
+  expect(data.attendance[0].review_status).toBe("not_required");
+  expect(data.strikes).toHaveLength(0);
+});
