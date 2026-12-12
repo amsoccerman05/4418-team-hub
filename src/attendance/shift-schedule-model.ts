@@ -24,12 +24,12 @@ export type Shift = { day: number; start: number; end: number };
 export type ShiftDraft = { checked: boolean; start: string; end: string };
 export type Declaration = {
   id: string; student_id: string; commitment: Commitment; effective_week: string; shifts: Shift[];
-  status: ShiftStatus; season_session_ids?: string[] | null; season_planned_minutes?: number | null; season_weekdays?: number[] | null; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
+  status: ShiftStatus; kickoff_start?: string | null; season_session_ids?: string[] | null; season_planned_minutes?: number | null; season_weekdays?: number[] | null; submitted_at: string; reviewed_at: string | null; decision: Decision | null;
 };
 
 export const maySubmitShifts = (p: Profile, data: Data) =>
   p.active && data.policy?.user_id === p.id && data.policy.can_participate === true;
-export const mayReviewShifts = (p: Profile, data: Data) =>
+export const mayManageShiftMeetings = (p: Profile, data: Data) =>
   p.active && ["admin_lead", "mentor", "admin"].includes(p.role)
   && data.policy?.user_id === p.id && data.policy.can_manage_meetings === true;
 
@@ -37,9 +37,13 @@ const dateFormat = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit",
 });
 const displayDate = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium" });
-export function currentWeek(now = new Date()) {
+export const kickoffShiftWeek = "2027-01-11";
+export function mountainDate(now = new Date()) {
   const parts = Object.fromEntries(dateFormat.formatToParts(now).map(({ type, value }) => [type, value]));
-  const date = new Date(`${parts.year}-${parts.month}-${parts.day}T00:00:00Z`);
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+export function currentWeek(now = new Date()) {
+  const date = new Date(mountainDate(now) + "T00:00:00Z");
   date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
   return date.toISOString().slice(0, 10);
 }
@@ -103,14 +107,16 @@ export const inputTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2
 const clock = (m: number) => `${Math.floor(m / 60) % 12 || 12}:${String(m % 60).padStart(2, "0")} ${m < 720 ? "AM" : "PM"}`;
 export const shiftLabel = (s: Shift) => `${weekDays[s.day - 1]}: ${clock(s.start)} to ${clock(s.end)}`;
 
-export function effectiveDeclarations(rows: Declaration[], week: string) {
+export const shiftStartDate = (row: Declaration) => row.kickoff_start ?? row.effective_week;
+
+export function effectiveDeclarations(rows: Declaration[], week: string, today = week) {
   const approved = rows.filter(r => r.status === "approved" && (!r.season_session_ids
     || String(new Date(Date.parse(r.effective_week+"T00:00:00Z")+3*86400000).getUTCFullYear()) ===
        String(new Date(Date.parse(week+"T00:00:00Z")+3*86400000).getUTCFullYear()) || r.effective_week > week)).sort((a, b) =>
     b.effective_week.localeCompare(a.effective_week) || b.submitted_at.localeCompare(a.submitted_at));
   return {
-    current: approved.find(r => r.effective_week <= week),
-    upcoming: [...new Map(approved.filter(r => r.effective_week > week).reverse().map(r => [r.effective_week, r])).values()]
+    current: approved.find(r => shiftStartDate(r) <= today),
+    upcoming: [...new Map(approved.filter(r => shiftStartDate(r) > today).reverse().map(r => [r.effective_week, r])).values()]
       .sort((a,b) => a.effective_week.localeCompare(b.effective_week)),
   };
 }
