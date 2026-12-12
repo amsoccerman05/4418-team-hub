@@ -31,6 +31,12 @@ async function fixture(page: Page, role: "student" | "mentor" | "admin_lead", ow
     else if (path === "notification_center") json = {unread:0,attention:[],items:[],has_more:false};
     else if (path === "team_dashboard_context") json = {name:"Synthetic user",role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
     else if (path === "team_attendance_can_review_shifts") json = reviewer;
+    else if (path === "team_attendance_weekly_shift_hours") {
+      expect(body.team_view).toBe(false);
+      expect(body.week).toBe("2026-12-07");
+      json = [{student_id:id,commitment:"part_time",target_minutes:600,credited_minutes:630,
+        makeup_minutes:210,incomplete:0,unfinalized:0,meeting_count:3,state:"met"}];
+    }
     else if (path === "team_attendance_season_plan_sessions") json = sessions;
     else if (path === "team_attendance_shift_declarations") {
       if (method === "GET") {
@@ -187,4 +193,14 @@ test("ordinary Admin Lead submits a personal plan but has only meeting setup", a
   await page.getByRole("button",{name:"Submit for review"}).click();
   await expect(page.getByRole("heading",{name:"Pending review · Part-time"})).toBeVisible();
   expect(calls[0].body.student_id).toBe(staff);
+});
+
+test("student sees their weekly total and makeup credit", async ({page}) => {
+  await page.setViewportSize({width:390,height:850});
+  await fixture(page,"student",[]);
+  await page.goto("/#attendance/shift-schedule");
+  await page.getByText("My weekly commitment hours",{exact:true}).click();
+  await expect(page.getByRole("list",{name:"Your weekly hours"})).toContainText("10h 30m of 10h");
+  await expect(page.getByText("7h on scheduled days · 3h 30m makeup",{exact:true})).toBeVisible();
+  await expect(page.getByRole("progressbar",{name:"Weekly hours progress"})).toHaveAttribute("max","600");
 });

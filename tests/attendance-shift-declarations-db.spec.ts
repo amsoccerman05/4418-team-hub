@@ -42,6 +42,9 @@ test.beforeEach(async () => {
     create function team_attendance_private.manager() returns boolean language sql stable set search_path='' as $$
       select coalesce(team_attendance_private.role() in ('admin_lead','mentor','admin'), false)
     $$;
+    create function team_attendance_private.reader() returns boolean language sql stable set search_path='' as $$
+      select team_attendance_private.manager()
+    $$;
     create function team_attendance_private.participant() returns boolean language sql stable set search_path='' as $$
       select coalesce(team_attendance_private.role() in ('student','project_lead','lead','admin_lead'), false)
     $$;
@@ -58,6 +61,7 @@ test.beforeEach(async () => {
   await db.exec(readFileSync(migration,"utf8"));
   await db.exec(readFileSync("supabase/migrations/20261210031500_attendance_season_shift_plans.sql","utf8"));
   await db.exec(readFileSync("supabase/migrations/20261212001120_attendance_shift_kickoff_review.sql","utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261212001519_attendance_weekly_shift_hours.sql","utf8"));
 });
 test.afterEach(() => db.close());
 
@@ -239,4 +243,41 @@ test("server expects approved kickoff weekdays only on or after Kickoff Saturday
     from unnest(array['2027-01-08T23:30:00Z','2027-01-09T16:00:00Z','2027-01-12T00:30:00Z',
       '2027-01-13T00:30:00Z']::timestamptz[]) as ts`,[id(1)]);
   expect(result.rows.map(row => row.expected)).toEqual([null,true,true,false]);
+});
+
+test("weekly makeup replaces lost hours without changing the optional day or absence", async () => {
+  const week = `(${thisWeek}-14)`;
+  await db.query(`insert into ${table}(student_id,commitment,effective_week,shifts,status,reviewed_at,reviewed_by,season_weekdays)
+    values ($1,'part_time',${week},$2,'approved',now(),$3,array[1,6]::smallint[]),
+      ($4,'full_time',${week},$2,'approved',now(),$3,array[1,6]::smallint[])`,
+    [id(1),JSON.stringify(fixtureShifts),id(3),id(2)]);
+  await db.exec(`insert into public.team_meetings
+    select ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,
+      'Synthetic '||n, case when n=15 then 'offseason' else 'other' end, 'optional', 'finalized',
+      (${week}+ day + begin_at) at time zone 'America/Denver',
+      (${week}+ day + end_at) at time zone 'America/Denver'
+    from (values (10,0,time '17:30',time '21:00'), (11,3,time '17:30',time '21:00'),
+      (12,5,time '09:00',time '16:00'), (13,3,time '18:30',time '20:00'),
+      (14,1,time '17:30',time '21:00'), (15,4,time '17:30',time '21:00')) r(n,day,begin_at,end_at);
+    insert into team_attendance_private.season_plan_meetings select id,'build' from public.team_meetings;
+    insert into public.team_meeting_members select id,'${id(1)}',id in ('${id(10)}','${id(12)}') from public.team_meetings;
+    insert into public.team_attendance(meeting_id,student_id,physical_status,review_status,checked_in_at,left_at)
+      select id,'${id(1)}',case when id='${id(10)}' then 'absent' else 'present' end,
+        case when id='${id(10)}' then 'denied' else 'not_required' end,
+        case when id<>'${id(10)}' then starts_at-interval '15 minutes' end,
+        case when id not in ('${id(10)}','${id(14)}') then ends_at+interval '10 minutes' end from public.team_meetings;`);
+  const report = async (team = false, w = week) => (await db.query<any>(
+    `select public.team_attendance_weekly_shift_hours(${w},$1) as rows`,[team])).rows[0].rows;
+  await as(1);
+  expect(await report()).toMatchObject([{student_id:id(1),target_minutes:600,credited_minutes:630,makeup_minutes:210,incomplete:1,state:"met"}]);
+  await expect(report(true)).rejects.toThrow(/Attendance access required/);
+  await as(3);
+  expect(await report(true)).toMatchObject([{student_id:id(1),state:"met"},{student_id:id(2),target_minutes:960,state:"not_configured"}]);
+  expect(await report(true,thisWeek)).toMatchObject([{student_id:id(1),state:"not_configured",credited_minutes:0},{student_id:id(2),state:"not_configured"}]);
+  await db.exec(`reset role; update public.team_attendance set left_at=null where meeting_id in ('${id(11)}','${id(13)}');`);
+  await as(1);
+  expect(await report()).toMatchObject([{credited_minutes:420,makeup_minutes:0,state:"needs_review",incomplete:3}]);
+  await db.exec("reset role");
+  expect((await db.query(`select review_status,physical_status from public.team_attendance where meeting_id=$1`,[id(10)])).rows).toEqual([{review_status:"denied",physical_status:"absent"}]);
+  expect((await db.query(`select required from public.team_meeting_members where meeting_id=$1`,[id(11)])).rows).toEqual([{required:false}]);
 });
