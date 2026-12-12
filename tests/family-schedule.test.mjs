@@ -8,7 +8,7 @@ test('cards roll forward at the end of a meeting and at local midnight for a reg
   const next = (type, stamp) => dates.find(e => e.type === type && isUpcoming(e, new Date(stamp)))?.id;
   assert.equal(next('meeting', '2026-12-02T03:00:00Z'), 'lab-2026-12-01');
   assert.equal(next('meeting', '2026-12-02T04:01:00Z'), 'lab-2026-12-08');
-  assert.equal(next('meeting', '2026-12-16T04:01:00Z'), undefined);
+  assert.equal(next('meeting', '2026-12-16T04:01:00Z'), 'build-2027-01-10');
   assert.equal(next('milestone', '2027-01-09T16:59:00Z'), 'kickoff-2027');
   assert.equal(next('milestone', '2027-03-21T05:59:59Z'), 'heartland-2027');
   assert.equal(next('milestone', '2027-03-21T06:00:00Z'), 'denver-2027');
@@ -24,4 +24,16 @@ test('download and subscription are the same public data with stable IDs and cor
   assert.match(generated, /DTSTART;VALUE=DATE:20270317\r\nDTEND;VALUE=DATE:20270321/);
   assert.ok(generated.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
   assert.doesNotMatch(generated, /zoom\.us|calendar\.google\.com|ATTENDEE|ORGANIZER|CLASS:PRIVATE/i);
+});
+
+test('build schedule respects school closures, regional travel and Mountain daylight time', () => {
+  const byId = id => dates.find(event => event.id === id);
+  assert.equal(byId('build-2027-01-10').start, '2027-01-10T09:00:00-07:00');
+  assert.equal(byId('build-2027-01-11').start, '2027-01-11T17:30:00-07:00');
+  for (const day of ['2027-01-18','2027-02-15','2027-03-15','2027-03-16','2027-03-18','2027-03-20','2027-04-08']) assert.equal(byId('build-' + day), undefined);
+  assert.equal(byId('build-2027-03-22').start, '2027-03-22T17:30:00-06:00');
+  assert.equal(byId('build-2027-04-06').end, '2027-04-06T21:00:00-06:00');
+  assert.equal(byId('heartland-load-in-2027').start, '2027-03-17');
+  assert.equal(byId('denver-load-in-2027').start, '2027-04-07');
+  assert.equal(dates.filter(event => event.id.startsWith('build-')).length, 56);
 });
