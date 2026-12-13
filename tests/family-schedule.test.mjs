@@ -20,7 +20,7 @@ test('download and subscription are the same public data with stable IDs and cor
   assert.equal(new Set(dates.map(e => e.id)).size, dates.length);
   assert.equal(generated.match(/BEGIN:VEVENT/g).length, dates.length);
   assert.match(generated, /DTSTART:20261202T010000Z\r\nDTEND:20261202T040000Z/);
-  assert.match(generated, /DTSTART:20270109T170000Z\r\nDTEND:20270109T183000Z/);
+  assert.match(generated, /UID:kickoff-2027@frc4418\.org\r\nDTSTAMP:[^\r]+\r\nDTSTART:20270109T160000Z\r\nDTEND:20270109T230000Z\r\nSUMMARY:Team kickoff/);
   assert.match(generated, /DTSTART;VALUE=DATE:20270317\r\nDTEND;VALUE=DATE:20270321/);
   assert.ok(generated.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
   assert.doesNotMatch(generated, /zoom\.us|calendar\.google\.com|ATTENDEE|ORGANIZER|CLASS:PRIVATE/i);

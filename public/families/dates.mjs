@@ -28,9 +28,9 @@ export const dates = [
   meeting('2026-12-08'),
   meeting('2026-12-15'),
   {
-    id: 'kickoff-2027', type: 'milestone', title: 'FIRST season kickoff',
-    start: '2027-01-09T10:00:00-07:00', end: '2027-01-09T11:30:00-07:00',
-    note: 'This is the broadcast time. Team arrival and location will be shared separately.',
+    id: 'kickoff-2027', type: 'milestone', title: 'Team kickoff',
+    start: '2027-01-09T09:00:00-07:00', end: '2027-01-09T16:00:00-07:00',
+    note: 'Required for the whole team. The FIRST broadcast starts at 10 a.m. Mountain.',
     url: 'https://www.firstinspires.org/programs/frc/game-and-season'
   },
   buildMeeting('2027-01-10', '09:00', '16:00', 'Kickoff planning meeting'),
