@@ -33,7 +33,7 @@ export const dates = [
     note: 'This is the broadcast time. Team arrival and location will be shared separately.',
     url: 'https://www.firstinspires.org/programs/frc/game-and-season'
   },
-  buildMeeting('2027-01-10', '09:00', '15:00', 'Kickoff planning meeting'),
+  buildMeeting('2027-01-10', '09:00', '16:00', 'Kickoff planning meeting'),
   ...buildDates,
   {
     id: 'heartland-load-in-2027', type: 'logistics', title: 'Heartland load-in (tentative)', allDay: true,

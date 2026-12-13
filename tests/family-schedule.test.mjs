@@ -29,6 +29,7 @@ test('download and subscription are the same public data with stable IDs and cor
 test('build schedule respects school closures, regional travel and Mountain daylight time', () => {
   const byId = id => dates.find(event => event.id === id);
   assert.equal(byId('build-2027-01-10').start, '2027-01-10T09:00:00-07:00');
+  assert.equal(byId('build-2027-01-10').end, '2027-01-10T16:00:00-07:00');
   assert.equal(byId('build-2027-01-11').start, '2027-01-11T17:30:00-07:00');
   for (const day of ['2027-01-18','2027-02-15','2027-03-15','2027-03-16','2027-03-18','2027-03-20','2027-04-08']) assert.equal(byId('build-' + day), undefined);
   assert.equal(byId('build-2027-03-22').start, '2027-03-22T17:30:00-06:00');
