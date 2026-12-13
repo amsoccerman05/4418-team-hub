@@ -31,11 +31,11 @@ END:VEVENT
 BEGIN:VEVENT
 UID:kickoff-2027@frc4418.org
 DTSTAMP:20261213T000000Z
-DTSTART:20270109T170000Z
-DTEND:20270109T183000Z
-SUMMARY:FIRST season kickoff
-DESCRIPTION:This is the broadcast time. Team arrival and location will be s
- hared separately.
+DTSTART:20270109T160000Z
+DTEND:20270109T230000Z
+SUMMARY:Team kickoff
+DESCRIPTION:Required for the whole team. The FIRST broadcast starts at 10 a
+ .m. Mountain.
 URL:https://www.firstinspires.org/programs/frc/game-and-season
 END:VEVENT
 BEGIN:VEVENT
