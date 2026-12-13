@@ -7,3 +7,9 @@
 .suite-name { font-size:12px; font-weight:550; }
 .suite-header button.suite-signout { min-height:44px; border-color:var(--suite-border); box-shadow:none; }
 @media(max-width:600px){.suite-navigation{padding-left:0;border:0}.suite-header .suite-picker summary{min-height:44px;height:44px}.suite-header button.suite-signout{padding-inline:8px}}
+
+/* The picker already names the workspace; keep sign-out in frame on narrow phones. */
+@media (max-width: 360px) {
+  .suite-header { gap: 8px; padding-inline: 8px; }
+  .suite-brand strong { display: none; }
+}
