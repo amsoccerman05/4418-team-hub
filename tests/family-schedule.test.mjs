@@ -20,7 +20,7 @@ test('download and subscription are the same public data with stable IDs and cor
   assert.equal(new Set(dates.map(e => e.id)).size, dates.length);
   assert.equal(generated.match(/BEGIN:VEVENT/g).length, dates.length);
   assert.match(generated, /DTSTART:20261202T010000Z\r\nDTEND:20261202T040000Z/);
-  assert.match(generated, /DTSTART:20270109T170000Z/);
+  assert.match(generated, /DTSTART:20270109T170000Z\r\nDTEND:20270109T183000Z/);
   assert.match(generated, /DTSTART;VALUE=DATE:20270317\r\nDTEND;VALUE=DATE:20270321/);
   assert.ok(generated.split('\r\n').every(line => Buffer.byteLength(line) <= 75));
   assert.doesNotMatch(generated, /zoom\.us|calendar\.google\.com|ATTENDEE|ORGANIZER|CLASS:PRIVATE/i);
@@ -34,7 +34,7 @@ test('build schedule respects school closures, regional travel and Mountain dayl
   for (const day of ['2027-01-18','2027-02-15','2027-03-15','2027-03-16','2027-03-18','2027-03-20','2027-04-08']) assert.equal(byId('build-' + day), undefined);
   assert.equal(byId('build-2027-03-22').start, '2027-03-22T17:30:00-06:00');
   assert.equal(byId('build-2027-04-06').end, '2027-04-06T21:00:00-06:00');
-  assert.equal(byId('heartland-load-in-2027').start, '2027-03-17');
-  assert.equal(byId('denver-load-in-2027').start, '2027-04-07');
+  assert.equal(byId('heartland-load-in-2027'), undefined);
+  assert.equal(byId('denver-load-in-2027'), undefined);
   assert.equal(dates.filter(event => event.id.startsWith('build-')).length, 56);
 });

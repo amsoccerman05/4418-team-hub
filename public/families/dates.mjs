@@ -1,6 +1,6 @@
 // Public content only. Never paste private calendar event data here.
 // After changing dates, run: node scripts/write-family-calendar.mjs
-export const updated = '2026-12-08';
+export const updated = '2026-12-13';
 const meeting = (day) => ({
   id: 'lab-' + day, type: 'meeting', title: 'Team meeting',
   start: day + 'T18:00:00-07:00', end: day + 'T21:00:00-07:00',
@@ -29,34 +29,22 @@ export const dates = [
   meeting('2026-12-15'),
   {
     id: 'kickoff-2027', type: 'milestone', title: 'FIRST season kickoff',
-    start: '2027-01-09T10:00:00-07:00',
+    start: '2027-01-09T10:00:00-07:00', end: '2027-01-09T11:30:00-07:00',
     note: 'This is the broadcast time. Team arrival and location will be shared separately.',
     url: 'https://www.firstinspires.org/programs/frc/game-and-season'
   },
   buildMeeting('2027-01-10', '09:00', '16:00', 'Kickoff planning meeting'),
   ...buildDates,
   {
-    id: 'heartland-load-in-2027', type: 'logistics', title: 'Heartland load-in (tentative)', allDay: true,
-    start: '2027-03-17', end: '2027-03-18', location: 'Mill Valley High School · Shawnee, KS',
-    note: 'Load-in time and crew details are not confirmed.',
-    url: 'https://frc-events.firstinspires.org/2027/ksla'
-  },
-  {
     id: 'heartland-2027', type: 'milestone', title: 'Heartland Regional', allDay: true,
     start: '2027-03-17', end: '2027-03-21', location: 'Mill Valley High School · Shawnee, KS',
-    note: 'Planned team event. Check back for confirmation and travel details.',
+    note: 'Dates listed by FIRST. Team travel and load-in details will follow.',
     url: 'https://frc-events.firstinspires.org/2027/ksla'
-  },
-  {
-    id: 'denver-load-in-2027', type: 'logistics', title: 'Denver load-in (tentative)', allDay: true,
-    start: '2027-04-07', end: '2027-04-08', location: 'Ritchie Center · University of Denver',
-    note: 'Load-in time and crew details are not confirmed.',
-    url: 'https://frc-events.firstinspires.org/2027/code'
   },
   {
     id: 'denver-2027', type: 'milestone', title: 'Denver Regional', allDay: true,
     start: '2027-04-07', end: '2027-04-11', location: 'Ritchie Center · University of Denver',
-    note: 'Dates listed by FIRST. Team arrival and meal logistics will follow.',
+    note: 'Dates listed by FIRST. Team load-in and meal details will follow.',
     url: 'https://frc-events.firstinspires.org/2027/code'
   }
 ].sort((a, b) => a.start.localeCompare(b.start));
