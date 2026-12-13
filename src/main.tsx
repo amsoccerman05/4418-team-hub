@@ -11,6 +11,7 @@ import "./style.css";
 import { My4418 } from "./dashboard/Dashboard";
 import { TeamManagement } from "./team/TeamManagement";
 import { AttendanceHub } from "./attendance/Attendance";
+import { ImportBuildSchedule } from "./attendance/ImportBuildSchedule";
 import { PlanningNav } from "./planning/PlanningNav";
 import { Planning } from "./planning/Planning";
 import {EventOverview} from "./events/EventOverview";
@@ -37,6 +38,10 @@ function App() {
   const announcements = route === "#announcements";
   const workspace = route === "#attendance" || route.startsWith("#attendance/");
   if(!auth.signed)return auth.panel;
+  if(route === "#attendance/import-2027") return <>
+    <SuiteHeader app="Attendance" context="Season setup" name={auth.name} onSignOut={auth.signOut} busy={auth.busy}/>
+    <main id="main" className="attendance"><ImportBuildSchedule key={auth.userId} /></main>
+  </>;
   return (
     <NotificationProvider key={auth.userId}>
       <a className="skip-link" href="#main" onClick={event => {event.preventDefault();document.getElementById("main")?.focus();}}>

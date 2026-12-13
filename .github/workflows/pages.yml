@@ -20,7 +20,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node --test tests/suite-auth.test.mjs tests/family-schedule.test.mjs tests/families-copy.test.mjs
+      - run: node --test tests/suite-auth.test.mjs tests/family-schedule.test.mjs tests/families-copy.test.mjs tests/attendance-2027-import.test.mjs
       - name: Reject high and critical dependency advisories (including build tools)
         run: npm audit --audit-level=high
       - name: Verify design-decision concurrent transactions
