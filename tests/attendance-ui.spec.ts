@@ -181,7 +181,7 @@ async function mock(page: Page, role = "student", options: { active?: boolean; c
         const query = new URL(request.url()).searchParams;
         expect(request.method()).toBe("GET");
         expect(query.get("student_id")).toBe(`eq.${user.id}`);
-        expect(query.get("effective_week")).toBe("gte.2027-01-09");
+        expect(query.get("effective_week")).toBe("gte.2027-01-11");
         expect(query.get("select")).toBe("status,effective_week,kickoff_start,submitted_at,season_session_ids");
         result = [];
       }
