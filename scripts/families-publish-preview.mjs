@@ -31,12 +31,14 @@ export function previewPublication(actor, meeting, publicInput, existing) {
   if (publicInput.location?.trim()) event.location = publicText(publicInput.location, 180);
   return { sourceMeetingId: meeting.id, expectedRevision: existing?.revision ?? 0, event };
 }
-export function applyPreview(actor, preview, existing, acknowledged) {
+export function applyPreview(actor, meeting, publicInput, preview, existing, acknowledged) {
   assertMentor(actor);
   if (acknowledged !== true) throw new Error('Explicit confirmation required');
   if (existing && existing.sourceMeetingId !== preview.sourceMeetingId) throw new Error('Wrong meeting');
   if (preview.expectedRevision !== (existing?.revision ?? 0)) throw new Error('Preview is stale');
-  return { sourceMeetingId: preview.sourceMeetingId, revision: preview.expectedRevision + 1, event: preview.event };
+  const current = previewPublication(actor, meeting, publicInput, existing);
+  if (JSON.stringify(current) !== JSON.stringify(preview)) throw new Error('Preview changed');
+  return { sourceMeetingId: current.sourceMeetingId, revision: current.expectedRevision + 1, event: current.event };
 }
 export function cancelPublication(actor, existing, acknowledged) {
   assertMentor(actor);
