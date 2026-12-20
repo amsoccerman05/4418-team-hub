@@ -44,7 +44,9 @@ test('Planning presentation includes Backlog and counts each active task once',(
  expect(html).toMatch(/data-status="done"[^]*?<dd>1<\/dd>/);
  expect(html).toContain('1 of 3 complete');expect(html).toContain('2 open');
  expect(html).not.toContain('Archived blocked task');expect(html).not.toContain('Archived project');
- expect(html).toContain('No blocked, overdue, or unassigned cards');
+ expect(html).toContain('0 overdue · 0 blocked · 0 unassigned · 1 missing due date · 0 waiting');
+ expect(html).toContain('<button>Open task</button>');
+ expect(html).not.toContain('<button>Backlog task</button>');
 });
 
 test('Planning attention deduplicates overdue blocked tasks and retains empty summaries',()=>{
