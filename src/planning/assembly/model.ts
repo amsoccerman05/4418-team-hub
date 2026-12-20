@@ -103,3 +103,16 @@ export function assertAssemblyContext(value:unknown,actorId:string,boardId:strin
 }
 /** Export only the immutable, recorded snapshot; never substitute live counts. */
 export function snapshotText(snapshot:AssemblySnapshot):string {return snapshot.summary;}
+
+/** Facts for this project's linked work, never a milestone approval. */
+export function milestoneScope(context:Pick<AssemblyContext,'parts'|'revisions'|'components'|'tasks'|'linked_task_ids'|'checks'>){
+ const linked=context.linked_task_ids.map(id=>context.tasks.find(task=>task.id===id));
+ const latest=latestChecks(context);
+ const checks=latest.filter(check=>!isStaleCheck(check,context));
+ return {
+  cad:{total:context.parts.length, blocked:context.parts.filter(part=>!['ready','in_progress','done'].includes(part.status)), unfinished:context.parts.filter(part=>part.status!=='done').length},
+  components:{total:context.components.length, blocked:context.components.filter(item=>!['received','installed'].includes(item.status))},
+  assembly:{total:linked.length, unavailable:linked.filter(task=>!task).length, unowned:linked.flatMap(task=>task&&task.status!=='done'&&!task.owners.some(owner=>owner.active)?[task]:[]), unfinished:linked.filter(task=>task&&task.status!=='done').length},
+  checks:{total:checks.length, stale:latest.length-checks.length, problems:checks.filter(check=>check.outcome!=='passed')}
+ };
+}
