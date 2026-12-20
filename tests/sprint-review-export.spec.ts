@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {createSnapshotPptx,createReviewExportSnapshot,safeReferenceUrl} from '../src/planning/reviews/export';
 import {buildReviewDeckPlan,wrapText,textWidth} from '../src/planning/reviews/export/plan';
+import {blankUpdate,carryOpenItems} from '../src/planning/reviews/model';
+import {projectDecisionHistory} from '../src/planning/reviews/project-decision-history';
+import type {ProjectReviewUpdate,SprintReviewContext} from '../src/planning/reviews/types';
 import {syntheticReviewSnapshot} from './fixtures/sprint-review-export';
 test.use({launchOptions:{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}});
 function unzipStore(bytes:Uint8Array){const parts:Record<string,string>={};let offset=0;const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),decoder=new TextDecoder();
@@ -55,4 +58,30 @@ test('Arial compatibility export is explicit, editable and disclosed',async()=>{
 test('oversized exports fail visibly rather than returning a partial presentation',()=>{
  const snapshot=syntheticReviewSnapshot();snapshot.projects[0].update!.progress='W'.repeat(250000);
  expect(()=>buildReviewDeckPlan(snapshot)).toThrow(/500 slides/);
+});
+
+test('a carried test keeps its exact task without presenting a prior choice as a new decision',async()=>{
+ const reviews=[{id:'new',season_id:'s',title:'New review',review_date:'2027-01-23',chair_id:null,agenda:[]},{id:'old',season_id:'s',title:'Prior review',review_date:'2027-01-16',chair_id:null,agenda:[]}];
+ const b={id:'b',season_id:'s',name:'Chassis',assignment:null};
+ const task={id:'task',board_id:'b',available:true,title:'Check fit',owners:[{name:'Fixture Owner'}],due_date:'2027-01-28',due_date_unavailable:false,status:'todo'};
+ const prior={...blankUpdate('old','b'),reported_decision:'Use narrow chassis',next_test:'Measure rail clearance',linked_task_id:task.id,linked_task:task,decision_workflow:{status:'recorded'}};
+ const carried=carryOpenItems(blankUpdate('new','b'),prior as unknown as ProjectReviewUpdate);
+ expect(carried.carry_from_update_id).toBe(prior.id);
+ expect(carried.linked_task_id).toBe(task.id);
+ expect(carried.reported_decision).toBe('');
+ const current={...carried,reported_students:[],linked_task:task,carried_from:{review_title:'Prior review',review_date:'2027-01-16',review_id:'old',update_id:prior.id}};
+ const base={season_id:'s',loaded_at:'now',reviews,boards:[b],members:[],seasons:[{id:'s',name:'Season'}],previous_updates:[]};
+ const ctx={...base,selected_review_id:'new',reviews_limit_reached:false,updates:[current]} as unknown as SprintReviewContext;
+ const history=await projectDecisionHistory(ctx,'b',async()=>({...ctx,selected_review_id:'old',updates:[prior]} as unknown as SprintReviewContext));
+ expect(history.decision?.review.id).toBe('old');
+ expect(history.next?.review.id).toBe('new');
+ expect(history.next?.entry.linked_task?.id).toBe(task.id);
+ const snapshot=createReviewExportSnapshot(ctx);
+ expect(snapshot.projects[0].update).toMatchObject({reportedDecision:'',nextTest:'Measure rail clearance',nextTask:{title:'Check fit',owners:['Fixture Owner'],dueDate:'2027-01-28'}});
+ const result=await createSnapshotPptx(snapshot),parts=unzipStore(new Uint8Array(await result.blob.arrayBuffer()));
+ const slides=Object.entries(parts).filter(([name])=>/^ppt\/slides\/slide\d+\.xml$/.test(name)).map(([,xml])=>xml).join('');
+ expect(slides).toContain('<p:txBody>');
+ expect(slides).toContain('Measure rail clearance');
+ expect(slides).toContain('Fixture Owner');
+ expect(slides).not.toContain('Use narrow chassis');
 });
