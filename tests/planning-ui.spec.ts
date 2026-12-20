@@ -384,3 +384,32 @@ test('Student My Cards filters assigned cards; team triage remains unavailable o
  await expect(page.getByText('Another person’s late card')).toHaveCount(0);
  expect(calls).toEqual([]);
 });
+
+test('lead assigns work in one save at phone width and keeps a rejected draft',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ const {c,calls}=await setup(page,false);c.can_manage_tasks=true;
+ await page.goto('/#planning/boards/10000000-0000-4000-8000-000000000010');
+ await page.getByRole('button',{name:'Assign work',exact:true}).click();
+ const d=page.getByRole('dialog',{name:'Assign work'});
+ await d.getByLabel('Title',{exact:true}).fill('Fit intake roller');
+ await d.getByLabel('Owner',{exact:true}).selectOption(uid);
+ await d.getByLabel('Due date',{exact:true}).fill('2027-01-15');
+ await d.getByLabel('What done looks like',{exact:true}).fill('Roller spins freely in both supports.');
+ await page.route('**/rest/v1/rpc/planning_save',r=>r.fulfill({status:400,json:{message:'Synthetic validation error'}}),{times:1});
+ await d.getByRole('button',{name:'Assign work',exact:true}).click();
+ await expect(d.getByRole('alert')).toContainText('Your edits are still here');
+ await expect(d.getByLabel('Owner',{exact:true})).toHaveValue(uid);
+ await expect(d.getByLabel('What done looks like',{exact:true})).toHaveValue('Roller spins freely in both supports.');
+ await d.getByRole('button',{name:'Assign work',exact:true}).click();
+ await expect(d).toHaveCount(0);
+ expect(calls).toHaveLength(1);
+ expect(calls[0]).toMatchObject({entity:'task',p:{owner_ids:[uid],due_date:'2027-01-15',description:'Roller spins freely in both supports.',status:'todo'}});
+ c.can_manage_tasks=false;
+ await page.goto('/#planning/my-work');
+ await expect(page.getByRole('button',{name:'Fit intake roller',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Fit bearing',exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.goto('/#planning/boards/10000000-0000-4000-8000-000000000010');
+ await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Assign work',exact:true})).toHaveCount(0);
+});
