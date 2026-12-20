@@ -1,5 +1,5 @@
 // Non-production snapshot model. No backend connections or deployment entry points.
-import { dates } from '../public/families/dates.mjs';
+import { dates, isUpcoming } from '../public/families/dates.mjs';
 import { familyCalendar } from './write-family-calendar.mjs';
 
 function assertMentor(actor) {
@@ -88,7 +88,8 @@ export function renderSnapshotArtifacts(publications, updatedDay, revision, base
   }
   const snapshot = buildSnapshot(publications, updatedDay, baseline);
   return Object.freeze({
-    'families/dates.mjs': 'export { isUpcoming } from "./schedule-timing.mjs";\n' +
+    'families/dates.mjs': 'const mountainDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver", year: "numeric", month: "2-digit", day: "2-digit" });\n' +
+      'export ' + isUpcoming.toString() + '\n' +
       'export const updated = ' + JSON.stringify(updatedDay) + ';\n' +
       'export const revision = ' + revision + ';\n' +
       'export const dates = ' + JSON.stringify(snapshot.events) + ';\n',
