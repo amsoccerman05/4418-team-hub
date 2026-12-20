@@ -164,8 +164,10 @@ test('optional meeting fallback never promotes a future optional meeting into Ho
 for(const width of [390,1440])test(`checkout confirmation works without native dialogs and supports cancel, retry, and repeated taps ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});
  const s=await setup(page);
- s.m.ends_at='2026-10-27T17:07:00Z';
- s.m.status='finalized';s.a.checked_in_at='2026-10-27T17:00:00Z';s.a.physical_status='present';
+ // 9:03 p.m. Mountain, three minutes after the meeting ended.
+ await page.clock.setFixedTime(new Date('2026-10-28T03:03:00Z'));
+ s.m.starts_at='2026-10-27T23:30:00Z';s.m.ends_at='2026-10-28T03:00:00Z';
+ s.m.status='finalized';s.a.checked_in_at='2026-10-27T23:30:00Z';s.a.physical_status='present';
  // Reproduce the environment constraint: native confirmation cannot open.
  await page.addInitScript(()=>{window.confirm=()=>{throw new Error('Native dialogs unavailable');};});
  await page.goto('/'+target);

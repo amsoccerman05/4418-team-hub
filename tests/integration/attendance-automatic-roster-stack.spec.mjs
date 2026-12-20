@@ -8,6 +8,10 @@ export const attendanceAutomaticRosterSources=[
  'supabase/migrations/20261028001414_attendance_automatic_roster_membership.sql',
  'tests/integration/attendance-automatic-roster-stack.spec.mjs',
 ];
+const seasonPlanMigrations=[
+ 'supabase/migrations/20261209214111_attendance_shift_declarations.sql',
+ 'supabase/migrations/20261210031500_attendance_season_shift_plans.sql',
+];
 const lit=v=>`'${String(v).replaceAll("'","''")}'`;
 const future=minutes=>new Date(Date.now()+minutes*60000).toISOString();
 export async function runAttendanceAutomaticRosterIntegration({base,anonKey,sql,registerSecret,gate,waitFor}){
@@ -83,5 +87,63 @@ export async function runAttendanceAutomaticRosterIntegration({base,anonKey,sql,
  await waiting;
  assert.equal(sql(`select count(*) from public.team_meeting_members where meeting_id=${lit(boundary)} and student_id=${lit(late.id)}`),'0');
  pass('real HTTP lock wait rechecks scheduled end and cannot backfill ended history');
+
+ // Validate season plans only in this owned disposable stack, after the
+ // ordinary roster checks. No published calendar or real member data.
+ for(const path of seasonPlanMigrations)sql(readFileSync(new URL(`../../${path}`,import.meta.url),'utf8'));
+ sql("notify pgrst, 'reload schema';");
+ const week=sql("select (date_trunc('week',now() at time zone 'America/Denver')::date+7)::text");
+ await waitFor(async()=>{
+  const r=await rpc('team_attendance_season_plan_sessions',{week},student);
+  if(r.status===404)return false;
+  assert.deepEqual(await json(r),[]);return true;
+ },'season plan RPC schema reload');
+ const seasonal=async(title,day,start,end,type='other')=>{
+  const times=query(`select jsonb_build_object(
+    'starts_at',(${lit(week)}::date+${day}+${lit(start)}::time) at time zone 'America/Denver',
+    'ends_at',(${lit(week)}::date+${day}+${lit(end)}::time) at time zone 'America/Denver')`);
+  return (await manage('create',{title:`Synthetic seasonal ${title}`,meeting_type:type,requirement:'optional',...times})).id;
+ };
+ const monday=await seasonal('Monday',0,'17:30','21:00'), dayOff=await seasonal('Tuesday off',1,'17:30','21:00'),
+   saturday=await seasonal('Saturday',5,'09:00','16:00'), offseason=await seasonal('offseason',2,'17:30','21:00','offseason');
+ for(const id of [monday,dayOff,saturday]){
+  assert.deepEqual(await json(await rpc('team_attendance_set_season_plan_meeting',{meeting_id:id,phase:'build'},manager)),{updated:true});
+ }
+ assert.equal((await rpc('team_attendance_set_season_plan_meeting',{meeting_id:offseason,phase:'build'},manager)).status,400);
+ const offered=await json(await rpc('team_attendance_season_plan_sessions',{week},student));
+ assert.deepEqual(offered.map(m=>m.id),[monday,dayOff,saturday]);
+ assert.deepEqual(Object.keys(offered[0]).sort(),['ends_at','id','phase','starts_at','title']);
+ const declarations='/rest/v1/team_attendance_shift_declarations';
+ const edit=(path,body,actor,method)=>localFetch(base,path,{method,
+  headers:{...headers(actor),'Content-Type':'application/json',Prefer:'return=representation'},body:JSON.stringify(body)});
+ const proposal={student_id:student.id,commitment:'part_time',effective_week:week,
+  shifts:[{day:1,start:1050,end:1260},{day:6,start:540,end:960}], season_session_ids:[monday,saturday]};
+ const created=await edit(declarations,proposal,student,'POST');
+ assert.equal(created.status,201,await created.clone().text());
+ const [plan]=await created.json();
+ assert.equal(plan.season_planned_minutes,630);
+ assert.deepEqual(await read('team_attendance_shift_declarations','id',`id=eq.${plan.id}`,peer),[]);
+ const requirement=async id=>(await read('team_meeting_members','required',`meeting_id=eq.${id}`,student))[0]?.required;
+ assert.equal(await requirement(monday),false);
+ const [approved]=await json(await edit(`${declarations}?id=eq.${plan.id}`,{status:'approved',decision:null},manager,'PATCH'));
+ assert.equal(approved.status,'approved');
+ await sync(student);
+ assert.deepEqual(await Promise.all([monday,dayOff,saturday,offseason].map(requirement)),[true,false,true,false]);
+ const beforeFinal=await read('team_attendance','physical_status,review_status,notice_at',`meeting_id=eq.${dayOff}`,student);
+ assert.deepEqual(beforeFinal,[{physical_status:'pending',review_status:'not_required',notice_at:null}]);
+ // Advance only the mock meeting's clock on this owned stack, bypassing the
+ // reschedule guard only during this controlled test; preserve its roster.
+ mutate(`begin;alter table public.team_meetings disable trigger season_plan_meeting_guard;
+   update public.team_meetings set starts_at=clock_timestamp()-interval '3 hours',ends_at=clock_timestamp()-interval '2 hours'
+   where id=${lit(dayOff)};alter table public.team_meetings enable trigger season_plan_meeting_guard;commit;`);
+ await manage('close',{meeting_id:dayOff,version:Number(sql(`select version from public.team_meetings where id=${lit(dayOff)}`))});
+ await manage('finalize',{meeting_id:dayOff,version:Number(sql(`select version from public.team_meetings where id=${lit(dayOff)}`)),
+   automatic_absence_strike_count:0,automatic_absence_strike_attendance_ids:[]});
+ const afterFinal=await read('team_attendance','physical_status,review_status,notice_at',`meeting_id=eq.${dayOff}`,student);
+ assert.equal(afterFinal[0].review_status,'not_required');
+ assert.notEqual(afterFinal[0].physical_status,'absent');
+ assert.equal(afterFinal[0].notice_at,null);
+ assert.equal(sql(`select count(*) from public.team_attendance_strikes where meeting_id=${lit(dayOff)} and student_id=${lit(student.id)}`),'0');
+ pass('approved seasonal selection survives real self-sync, and an unselected day finalizes without a callout or strike');
  return checks;
 }

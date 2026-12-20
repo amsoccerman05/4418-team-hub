@@ -12,7 +12,7 @@ async function setup(page:Page,manager=true){
  await page.route('**/rest/v1/rpc/planning_save',r=>{const {entity,p}=r.request().postDataJSON();calls.push({entity,p});const key=({season:'seasons',group:'groups',board:'boards',item:'items',task:'tasks',step:'steps',comment:'comments'} as any)[entity];const list=entity==='step'||entity==='comment'?details[key]:c[key];const id=p.id||(entity==='board'?`10000000-0000-4000-8000-${String(100+calls.length).padStart(12,'0')}`:'new-'+calls.length);if(p.id)Object.assign(list.find((x:any)=>x.id===p.id),p,{version:(p.version||1)+1});else list.push({...p,id,version:1});return r.fulfill({json:id});});
  return {c,details,calls};
 }
-for(const width of [390,1440])test(`Planning Gantt, board, task and My Work at ${width}`,async({page})=>{
+for(const width of [390,1440])test(`Planning Gantt, board, task and My Cards at ${width}`,async({page})=>{
  await page.setViewportSize({width,height:900});const {calls}=await setup(page);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/#planning/plan');await expect(page.getByRole('heading',{name:'Season Plan',exact:true})).toBeVisible();await page.getByRole('button',{name:'Gantt',exact:true}).click();await expect(page.getByRole('region',{name:/Season Gantt/})).toBeVisible();
  await page.getByRole('button',{name:'Edit Intake CAD',exact:true}).click();let d=page.getByRole('dialog');await d.getByLabel('Title',{exact:true}).fill('Intake design');await d.getByRole('button',{name:'Save',exact:true}).click();await expect(d).toHaveCount(0);expect(calls[0].entity).toBe('item');
@@ -22,7 +22,7 @@ for(const width of [390,1440])test(`Planning Gantt, board, task and My Work at $
  await page.getByRole('button',{name:'Table'}).click();await page.getByLabel('Search tasks').fill('shafts');await expect(page.getByRole('button',{name:'Fit bearing',exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Details for Cut shafts',exact:true}).click();d=page.getByRole('dialog');await chooseOwners(page,'Owners',['Teammate']);await d.getByRole('button',{name:'Save',exact:true}).click();await expect(d).toHaveCount(0);
  await page.getByRole('button',{name:'Details for Cut shafts',exact:true}).click();d=page.getByRole('dialog');await d.getByLabel('New checklist step').fill('Measure twice');await d.getByRole('button',{name:'Add step'}).click();await expect(d.getByRole('checkbox',{name:'Measure twice'})).toBeVisible();await d.getByRole('checkbox',{name:'Measure twice'}).check();await d.getByLabel('Add a comment').fill('Ready for review');await d.getByRole('button',{name:'Post comment'}).click();await expect(d.getByText('Ready for review',{exact:true})).toBeVisible();await chooseOwners(page,'Owners',['Aiden']);await d.getByRole('button',{name:'Save',exact:true}).click();await expect(d).toHaveCount(0);
- if(width===390)await page.getByRole('button',{name:'Planning menu'}).click();await page.getByRole('navigation',{name:'Planning workspace'}).getByRole('link',{name:'My Work'}).click();await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Cut shafts',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Fit bearing',exact:true})).toHaveCount(0);
+ if(width===390)await page.getByRole('button',{name:'Planning menu'}).click();await page.getByRole('navigation',{name:'Planning workspace'}).getByRole('link',{name:'My Cards'}).click();await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Cut shafts',exact:true})).toBeVisible();await expect(page.getByRole('button',{name:'Fit bearing',exact:true})).toHaveCount(0);
  await page.screenshot({path:`test-results/planning-my-work-${width}.png`,fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
 });
 test('normal member has assigned status fallback without project administration',async({page})=>{
@@ -64,7 +64,7 @@ for(const width of [390,1440])test(`dedicated Planning shell and Dashboard ${wid
  await page.goto('/#planning');await expect(page.locator('.suite-brand strong')).toHaveText('Planning');await expect(page.locator('.suite-picker summary')).toContainText('Planning');
  const dash=page.locator('.planning-dashboard');await expect(dash.getByRole('heading',{name:'Active season'})).toBeVisible();await expect(dash.getByText('2027-01-01 → 2027-03-15')).toBeVisible();
  const counts=dash.locator('.planning-counts');for(const [label,n] of [['To Do','2'],['In Progress','1'],['Blocked','1'],['Done','1']])await expect(counts.locator('div').filter({has:page.getByText(label,{exact:true})}).locator('dd')).toHaveText(n);
- await expect(dash.getByText('1 overdue · 1 blocked')).toBeVisible();await expect(dash.getByText('1 overdue · 1 due today · 1 due this week')).toBeVisible();await expect(dash.getByText('Design freeze',{exact:true})).toBeVisible();await expect(dash.getByText('Old milestone')).toHaveCount(0);await expect(dash.getByText('Finished milestone')).toHaveCount(0);
+ await expect(dash.getByText('1 overdue · 1 blocked · 0 unassigned')).toBeVisible();await expect(dash.getByText('1 overdue · 1 due today · 1 due this week')).toBeVisible();await expect(dash.getByText('Design freeze',{exact:true})).toBeVisible();await expect(dash.getByText('Old milestone')).toHaveCount(0);await expect(dash.getByText('Finished milestone')).toHaveCount(0);
  await expect(dash.getByText('1 / 5 tasks complete')).toBeVisible();await expect(dash.getByText('Archived board')).toHaveCount(0);
  if(width===390)await page.getByRole('button',{name:'Planning menu'}).click();
  const nav=page.getByRole('navigation',{name:'Planning workspace'});await expect(nav.getByRole('link')).toHaveCount(8);await expect(nav.getByRole('link',{name:'Fabrication',exact:true})).toHaveAttribute('href','#fabrication');await expect(nav.getByRole('link',{name:'Season Goals',exact:true})).toHaveAttribute('href','#planning/goals');await expect(nav.getByRole('link',{name:'Team Hub / Home',exact:true})).toHaveAttribute('href','#');await expect(nav.getByRole('link',{name:'Dashboard',exact:true})).toHaveAttribute('aria-current','page');await expect(page.getByRole('navigation',{name:'Hub workspace'})).toHaveCount(0);
@@ -74,7 +74,7 @@ for(const width of [390,1440])test(`dedicated Planning shell and Dashboard ${wid
  await dash.getByRole('button',{name:'Intake',exact:true}).click();await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();expect(calls).toHaveLength(0);expect(errors).toEqual([]);
 });
 test('Planning empty Dashboard, clear attention state, and Hub Systems entry',async({page})=>{
- await page.clock.setFixedTime(new Date('2027-01-06T12:00:00Z'));const {c}=await setup(page);await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Needs attention'})).toBeVisible();await expect(page.getByText('No overdue or blocked tasks',{exact:true})).toBeVisible();
+ await page.clock.setFixedTime(new Date('2027-01-06T12:00:00Z'));const {c}=await setup(page);await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Needs Attention'})).toBeVisible();await expect(page.getByText('No blocked, overdue, or unassigned cards',{exact:true})).toBeVisible();
  c.seasons=[];c.season_id=null;await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(page.getByRole('heading',{name:'No active planning season'})).toBeVisible();await expect(page.getByText('Create a season to build the master schedule, organize project boards, and assign work.')).toBeVisible();await expect(page.locator('.planning-dashboard')).toHaveCount(0);
  await page.goto('/#attendance');const link=page.locator('.hub-nav a[href="#planning"]');await expect(link).toBeVisible();expect(await link.evaluate(e=>e.previousElementSibling?.textContent)).toBe('Systems');await link.click();await expect(page.locator('.suite-brand strong')).toHaveText('Planning');
 });
@@ -222,7 +222,7 @@ test('V1.3 rejected owner edit restores authority, inactive names remain readabl
  await picker.getByRole('checkbox',{name:'Teammate',exact:true}).check();await page.route('**/rest/v1/rpc/planning_save',r=>{c.tasks[0].owner_ids=[uid];return r.fulfill({status:409,json:{message:'Changed by another teammate. Refresh before saving.'}});});await picker.getByRole('button',{name:'Apply owners'}).click();await expect(picker.getByRole('alert')).toContainText('not saved');await expect(picker.getByRole('checkbox',{name:'Teammate',exact:true})).not.toBeChecked();await expect(picker.getByRole('button',{name:'Remove Former teammate as owner'})).toHaveCount(0);await picker.press('Escape');
  c.can_manage=false;await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(page.getByRole('button',{name:'Owners for Cut shafts'})).toHaveCount(0);await expect(page.getByLabel('Status for Cut shafts')).toBeEnabled();await page.getByRole('button',{name:'Details for Cut shafts'}).click();const d=page.getByRole('dialog');await expect(d.getByRole('button',{name:'Owners',exact:true})).toHaveCount(0);await expect(d.getByLabel('New checklist step')).toBeEnabled();
 });
-test('V1.3 My Work uses server-filtered context and batched owner data, metrics count tasks not owners',async({page})=>{
+test('V1.3 My Cards uses server-filtered context and batched owner data, metrics count tasks not owners',async({page})=>{
  const {c}=await setup(page);c.tasks[0].owner_ids=[uid,'other','third'];c.members.push({id:'third',name:'Mira'});const requests:string[]=[];page.on('request',r=>{if(r.url().includes('/rpc/planning_'))requests.push(r.url().split('/').at(-1)!);});
  await page.goto('/#planning/my-work');await expect(page.getByRole('button',{name:'Cut shafts',exact:true})).toBeVisible();expect([...new Set(requests)]).toEqual(['planning_my_work_context']);expect(requests.length).toBeLessThanOrEqual(2);
  await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Work status'})).toBeVisible();const counts=page.locator('.planning-counts');await expect(counts.locator('div').filter({hasText:'To Do'}).locator('dd')).toHaveText('1');await expect(page.getByRole('button',{name:'Intake',exact:true})).toContainText('0 / 2 tasks complete');expect([...new Set(requests)]).toEqual(['planning_my_work_context','planning_context']);expect(requests.length).toBeLessThanOrEqual(4);
@@ -314,4 +314,73 @@ test('board views share strict UUID routing with sign-in and accept uppercase UU
  const {c,calls}=await setup(page);c.boards[0].id='a1000000-0000-4000-8000-000000000010';for(const t of c.tasks)t.board_id=c.boards[0].id;
  await page.goto('/#planning/boards/'+c.boards[0].id.toUpperCase());await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();
  await page.goto('/#planning/boards/'+c.boards[0].id+'/assembly/extra');await expect(page.getByRole('heading',{name:'Intake',exact:true})).toHaveCount(0);await expect(page.getByText('Board unavailable.')).toBeVisible();expect(calls).toEqual([]);
+});
+
+for(const width of [390,1440])test(`Project Lead triages active-board cards without board or season settings at ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});
+ await page.clock.setFixedTime(new Date('2027-01-06T19:00:00Z'));
+ const {c,calls}=await setup(page,false);
+ c.can_manage_tasks=true;
+ const base=c.tasks[0],area=c.boards[1].id;
+ c.boards.push({...c.boards[0],id:'archived',name:'Archived board',active:false});
+ c.tasks=[
+  {...base,id:'triple',title:'Replace belt',status:'blocked',blocked_reason:'No spare',owner_ids:[],due_date:'2027-01-05'},
+  {...base,id:'unowned',title:'Label drawers',board_id:area,owner_ids:[],due_date:null},
+  {...base,id:'today',title:'Set current limits',due_date:'2027-01-06'},
+  {...base,id:'done',title:'Completed wiring',status:'done',owner_ids:[],due_date:'2027-01-01'},
+  {...base,id:'archived',title:'Archived issue',board_id:'archived',status:'blocked'},
+ ];
+ await page.goto('/#planning');
+ await page.getByRole('link',{name:'Open Needs Attention'}).click();
+ await expect(page.getByRole('heading',{name:'Needs Attention',exact:true})).toBeVisible();
+ await expect(page.locator('.planning-queue-count')).toHaveText('2 of 2 cards needing attention');
+ const belt=page.locator('.planning-task').filter({hasText:'Replace belt'});
+ await expect(belt).toHaveCount(1);
+ await expect(belt.locator('.planning-attention-tags')).toHaveText('BlockedOverdueUnassigned');
+ await expect(belt).toContainText('Blocked: No spare');
+ await expect(page.getByText('Set current limits',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Completed wiring',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Archived issue',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Season settings',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('Board settings',{exact:true})).toHaveCount(0);
+ await page.getByRole('combobox',{name:'Reason',exact:true}).selectOption('overdue');
+ await expect(page.locator('.planning-queue-count')).toHaveText('1 of 2 cards needing attention');
+ await page.getByRole('combobox',{name:'Board',exact:true}).selectOption(area);
+ await expect(page.getByText('No cards match these filters.')).toBeVisible();
+ await page.getByRole('combobox',{name:'Reason',exact:true}).selectOption('unassigned');
+ await expect(page.getByRole('button',{name:'Label drawers',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Details for Label drawers'}).click();
+ const dialog=page.getByRole('dialog',{name:'Edit task'});
+ await expect(dialog).toBeVisible();
+ await chooseOwners(page,'Owners',['Aiden']);
+ await dialog.getByRole('button',{name:'Save',exact:true}).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(page.locator('.planning-queue-count')).toHaveText('0 of 1 card needing attention');
+ expect(calls).toHaveLength(1);
+ expect(calls[0]).toMatchObject({entity:'task',p:{id:'unowned',owner_ids:[uid]}});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('Student My Cards filters assigned cards; team triage remains unavailable on direct navigation',async({page})=>{
+ const {c,calls}=await setup(page,false);
+ await page.clock.setFixedTime(new Date('2027-01-06T19:00:00Z'));
+ const base=c.tasks[0];
+ c.tasks.push({...base,id:'done',title:'Wired panel',board_id:c.boards[1].id,status:'done'});
+ c.tasks.push({...base,id:'other-late',title:'Another person’s late card',owner_ids:['other'],due_date:'2027-01-01'});
+ await page.goto('/#planning');
+ await expect(page.getByRole('heading',{name:'My Cards'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Open Needs Attention'})).toHaveCount(0);
+ await page.getByRole('link',{name:'Open My Cards'}).click();
+ await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Cut shafts',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Wired panel',exact:true})).toHaveCount(0);
+ await page.getByRole('combobox',{name:'Show',exact:true}).selectOption('done');
+ await expect(page.getByRole('button',{name:'Wired panel',exact:true})).toBeVisible();
+ await page.getByRole('combobox',{name:'Board',exact:true}).selectOption(c.boards[1].id);
+ await page.getByRole('searchbox',{name:'Search cards'}).fill('missing');
+ await expect(page.getByText('No cards match these filters.')).toBeVisible();
+ await page.goto('/#planning/attention');
+ await expect(page.getByText('Needs Attention is for Project Leads and mentors.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Another person’s late card')).toHaveCount(0);
+ expect(calls).toEqual([]);
 });

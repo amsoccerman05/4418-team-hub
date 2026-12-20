@@ -1,5 +1,8 @@
+import { noticeTimeInput } from "../src/attendance/notice-time";
+import { buildAttendanceTiming } from "../src/attendance/attendanceTiming";
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { summary, strikeAction, meetingState, attendanceDuration, checkInControls, noticeTiming, type Data } from "../src/attendance/service";
+import { buildAttendanceData, canSeeAttendanceData, mountainDate, rate } from "../src/attendance/dataDashboard";
 const student = "00000000-0000-0000-0000-000000000001";
 const lead = "00000000-0000-0000-0000-000000000003";
 function fixture(): Data {
@@ -175,11 +178,30 @@ async function mock(page: Page, role = "student", options: { active?: boolean; c
       else if (path.endsWith("/team_dashboard_context")) result = {name:'Team member',role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
       else if (path.endsWith("/team_attendance_outreach_summary")) result={goal:{target_hours:10,version:1},available_years:[2026,2025],period:{start_year:body.period_start_year??2026,current_start_year:2026,start_date:`${body.period_start_year??2026}-05-01`,end_date:`${(body.period_start_year??2026)+1}-04-30`,time_zone:'America/Denver'},can_configure:['mentor','admin'].includes(role),members:(role==='student'?data.members.filter(m=>m.student_id===user.id):data.members).map(m=>({student_id:m.student_id,display_name:m.display_name,hours:2.5,missing_checkouts:1}))};
       else if (path.endsWith("/team_attendance_policy_context")) result = data.policy || {user_id:user.id,can_review:role==="mentor",can_review_requests:role==="mentor",can_read_team:role!=="student",can_manage_meetings:role!=="student",can_start_year:role==="mentor",strike_year_start:null,people:[],warnings:[]};
+      else if (path.endsWith("/team_attendance_weekly_shift_hours")) {
+        expect(body.week).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        if (body.team_view) expect(["mentor","admin","admin_lead"]).toContain(role);
+        result = [];
+      }
       else if (path.endsWith("/team_meetings")) result = data.meetings;
       else if (path.endsWith("/team_attendance")) result = data.attendance;
       else if (path.endsWith("/team_meeting_members")) result = data.snapshots;
       else if (path.endsWith("/team_attendance_strikes")) result = data.strikes;
-      else if (path.endsWith("/team_attendance_history")) result = data.history;
+      else if (path.endsWith("/team_attendance_history")) {
+        const query = new URL(route.request().url()).searchParams;
+        if (query.get("select") === "meeting_id,performed_at") {
+          expect(["mentor", "admin_lead", "admin"]).toContain(role);
+          expect(query.get("entity")).toBe("eq.team_meetings");
+          expect(query.get("action")).toBe("eq.UPDATE");
+          expect(query.get("student_id")).toBe("is.null");
+          expect(query.get("before_data->>check_in_open")).toBe("eq.false");
+          expect(query.get("after_data->>check_in_open")).toBe("eq.true");
+          result = data.history.filter(row => row.entity === "team_meetings" && row.action === "UPDATE"
+            && row.student_id === null && (row.before_data as { check_in_open?: boolean })?.check_in_open === false
+            && (row.after_data as { check_in_open?: boolean })?.check_in_open === true)
+            .map(({ meeting_id, performed_at }) => ({ meeting_id, performed_at }));
+        } else result = data.history;
+      }
       else if (path.endsWith("/team_attendance_roster")) result = data.members;
       else if (path.endsWith("/team_attendance_check_in")) {
         calls.push(body);
@@ -717,12 +739,8 @@ for (const width of [390, 1440])
     await page
       .getByLabel("How will your attendance be affected?")
       .selectOption("late");
-    const expected = await page.evaluate(() => {
-      const d = new Date("2026-09-10T17:45:00Z");
-      return new Date(+d - d.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, 16);
-    });
+    const expected = "2026-09-10T11:45";
+    await expect(page.getByLabel("Expected arrival")).toHaveValue("2026-09-10T11:15");
     await page.getByLabel("Expected arrival").fill(expected);
     await page.getByRole("textbox", { name: "Reason", exact: true }).fill("Transportation");
     await page
@@ -954,7 +972,7 @@ for(const width of [390,1440])test(`policy lead personal requests and future con
  for(const kind of ['absent','late','early']){
   await d.getByText(calls.length?'Edit request':'Report attendance issue',{exact:true}).click();
   await d.getByLabel('How will your attendance be affected?').selectOption(kind);
-  if(kind!=='absent')await d.getByLabel(kind==='late'?'Expected arrival':'Expected departure',{exact:true}).fill('2026-09-10T18:00');
+  if(kind!=='absent')await d.getByLabel(kind==='late'?'Expected arrival':'Expected departure',{exact:true}).fill('2026-09-10T12:00');
   await d.getByRole('textbox',{name:'Reason',exact:true}).fill('Confirmed school activity');await d.getByRole('button',{name:'Report an attendance issue',exact:true}).click();
   await expect.poll(()=>calls.at(-1)?.p.notice_type).toBe(kind);
   expect(calls.at(-1).p.student_id).toBeUndefined();
@@ -1183,11 +1201,8 @@ function personalRequestFixture(data: Data, userId: string, reviewer = false) {
     { student_id: userId, display_name: userId === lead ? "Lee Lead" : "Alex Student", member_status: "registered", team_area: "Build" },
   ];
 }
-async function localInput(page: Page, iso: string) {
-  return page.evaluate(value => {
-    const date = new Date(value);
-    return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  }, iso);
+async function localInput(_page: Page, iso: string) {
+  return noticeTimeInput(iso);
 }
 async function assertPersonalRequestControls(page: Page) {
   const workspace = page.locator(".attendance-section");
@@ -2124,4 +2139,212 @@ test('member save preserves a rejected draft, prevents duplicate writes, and sur
  await expect(form.getByLabel('Team area')).toHaveValue('New area');
  await expect(form.getByRole('button',{name:'Save member',exact:true})).toBeDisabled();
  expect(writes).toBe(1);
+});
+
+function seedAttendanceData(data: Data) {
+  const baseMeeting = data.meetings[0], baseRow = data.attendance[0], baseRoster = data.snapshots[0];
+  data.meetings = [];
+  data.attendance = [];
+  data.snapshots = [];
+  const add = (id: string, status: string, required: boolean, physical: string, review: string, checkedIn = false, checkedOut = false) => {
+    data.meetings.push({ ...baseMeeting, id, title: "Synthetic " + id, status, starts_at: "2026-09-10T00:00:00Z", ends_at: "2026-09-10T03:00:00Z" });
+    data.snapshots.push({ ...baseRoster, meeting_id: id, required });
+    if (physical) data.attendance.push({ ...baseRow, id, meeting_id: id, physical_status: physical, review_status: review,
+      checked_in_at: checkedIn ? "2026-09-10T00:15:00Z" : null,
+      left_at: checkedOut ? "2026-09-10T03:15:00Z" : null,
+      notice_reason: "Synthetic private request narrative", review_reason: "Synthetic private review narrative" });
+  };
+  add("completed", "finalized", true, "late", "none", true, true);
+  add("absent", "finalized", true, "absent", "denied");
+  add("excused", "finalized", true, "absent", "excused");
+  add("pending", "finalized", true, "absent", "pending");
+  add("optional", "finalized", false, "present", "not_required", true, true);
+  add("unfinished", "closed", true, "present", "none", true);
+  add("missing", "finalized", true, "", "none");
+  add("unresolved", "finalized", true, "pending", "none");
+  add("outreach", "finalized", true, "present", "none", true, true);
+  data.meetings.find(m => m.id === "outreach")!.meeting_type = "stem_outreach";
+  data.strikes = [null, "2026-09-11T00:00:00Z"].map((rescinded_at, n) => ({
+    id: "s" + n, attendance_id: "absent", meeting_id: "absent", student_id: student,
+    category: "absence", quantity: n + 1, explanation: "Synthetic private notice narrative",
+    assigned_by: lead, assigned_at: "2026-09-10T17:00:00Z", rescinded_at, rescind_reason: "",
+  }));
+}
+
+test("attendance data counts only finalized resolved required records and real checkout pairs", () => {
+  const data = fixture();
+  seedAttendanceData(data);
+  const out = buildAttendanceData(data, { from: "2026-09-09", to: "2026-09-09", meetingType: "all" }, Date.parse("2026-09-10T17:10:00Z"));
+  expect(mountainDate("2026-09-10T00:00:00Z")).toBe("2026-09-09");
+  expect(mountainDate("2027-03-14T06:59:00Z")).toBe("2027-03-13");
+  expect(mountainDate("2027-03-15T06:00:00Z")).toBe("2027-03-15");
+  expect(rate(out.overall)).toBe(50);
+  expect(out.overall).toEqual({ attended: 1, absent: 1, excused: 1, optionalVisits: 1, late: 1, early: 0,
+    minutes: 360, requests: 1, missingCheckout: 1, incomplete: 2, activeNotices: 1, rescindedNotices: 2 });
+  expect(out.unfinished).toBe(1);
+  expect(out.finalized).toBe(7);
+  expect(out.weekly[0].week).toBe("2026-09-07");
+  expect(out.members[0].totals).toEqual(out.overall);
+  expect(out.members[0].details.find(r => r.meeting.id === "missing")?.outcome).toBe("Missing record");
+  expect(buildAttendanceData(data,{from:"",to:"",meetingType:"stem_outreach"},0).meetings).toHaveLength(1);
+  expect(buildAttendanceData(data,{from:"2026-09-10",to:"",meetingType:"all"},0).meetings).toHaveLength(0);
+  expect(buildAttendanceData(data,{from:"",to:"",meetingType:"all"},Date.parse("2026-09-10T03:29:59Z")).overall.missingCheckout).toBe(0);
+});
+
+test("attendance timing uses actual opening and checkout, and keeps visits separate from distinct students", () => {
+  const data = fixture();
+  seedAttendanceData(data);
+  data.policy = { user_id: lead, can_read_team: true, can_review: false, can_manage_meetings: false, strike_year_start: null,
+    people: [{ id: student, name: "Synthetic student", role: "project_lead", positions: [] },
+      { id: lead, name: "Synthetic mentor", role: "mentor", positions: [] }], warnings: [] };
+  const completed = data.attendance.find(a => a.meeting_id === "completed")!;
+  const optional = data.attendance.find(a => a.meeting_id === "optional")!;
+  const outreach = data.attendance.find(a => a.meeting_id === "outreach")!;
+  Object.assign(completed, { checked_in_at: "2026-09-10T00:15:00Z", left_at: "2026-09-10T02:59:00Z", physical_status: "left_early" });
+  Object.assign(optional, { checked_in_at: "2026-09-10T00:15:00Z", left_at: "2026-09-10T03:00:00Z" });
+  Object.assign(outreach, { checked_in_at: "2026-09-10T00:05:00Z", left_at: null });
+  data.attendance.push({ ...completed, id: "mentor-timing", student_id: lead });
+  const t = buildAttendanceTiming(data, data.meetings, [
+    { meeting_id: "completed", performed_at: "2026-09-10T00:20:00Z" },
+    { meeting_id: "completed", performed_at: "2026-09-10T00:00:00Z" },
+    { meeting_id: "optional", performed_at: "2026-09-10T00:00:00Z" },
+  ]);
+  expect(t.overall).toEqual({ late: 2, early: 1, checkIns: 3, comparable: 2, checkouts: 2 });
+  expect(t.lateStudents).toBe(1);
+  expect(t.earlyStudents).toBe(1);
+  expect(t.byMeeting.get("completed")).toEqual({ late: 1, early: 1, checkIns: 1, comparable: 1, checkouts: 1 });
+  expect(t.byMeeting.get("outreach")?.comparable).toBe(0);
+  expect(t.byMeeting.has("unfinished")).toBe(false);
+  expect(buildAttendanceTiming(data, [data.meetings.find(m => m.id === "outreach")!], []).overall)
+    .toEqual({ late: 0, early: 0, checkIns: 1, comparable: 0, checkouts: 0 });
+});
+
+test("attendance data requires an active eligible role and same-user server permission", () => {
+  const data = fixture(), profile = { id: lead, display_name: "Test", role: "mentor", active: true };
+  expect(canSeeAttendanceData(profile,data)).toBe(false);
+  data.policy = { user_id:lead,can_read_team:true,can_review:false,can_manage_meetings:false,strike_year_start:null,people:[],warnings:[] };
+  for(const role of ["mentor", "admin_lead", "admin"]) expect(canSeeAttendanceData({...profile,role},data)).toBe(true);
+  for(const role of ["student", "project_lead", "lead"]) expect(canSeeAttendanceData({...profile,role},data)).toBe(false);
+  expect(canSeeAttendanceData({...profile,active:false},data)).toBe(false);
+  expect(canSeeAttendanceData({...profile,id:student},data)).toBe(false);
+  data.policy.can_read_team = false;
+  expect(canSeeAttendanceData(profile,data)).toBe(false);
+});
+
+for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
+  test(`attendance data is read-only and usable for ${role} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    const { calls } = await mock(page, role, { configure: data => {
+      seedAttendanceData(data);
+      // Give adjacent meetings distinct start times on the same Mountain date.
+      data.meetings.find(m => m.id === "completed")!.starts_at = "2026-09-10T01:00:00Z";
+      data.meetings.find(m => m.id === "absent")!.starts_at = "2026-09-10T00:30:00Z";
+      Object.assign(data.attendance.find(a => a.meeting_id === "completed")!, {
+        checked_in_at: "2026-09-10T01:15:00Z", left_at: "2026-09-10T02:45:00Z", physical_status: "left_early",
+      });
+      data.policy = { user_id: lead, can_read_team: true, can_review: false, can_manage_meetings: true,
+        strike_year_start: null, people: [{ id: student, name: "Alex Student", role: "student", positions: [] }], warnings: [] };
+      data.history = [{ id: 1, meeting_id: "completed", student_id: null, entity: "team_meetings",
+        action: "UPDATE", performed_by: lead, performed_at: "2026-09-10T01:00:00Z",
+        before_data: { check_in_open: false }, after_data: { check_in_open: true } }];
+    } });
+    await page.goto("/#attendance/data");
+    await expect(page.getByRole("heading", { name: "Attendance data", exact: true })).toBeVisible();
+    await page.getByRole("button",{name:"Compare kickoff",exact:true}).click();
+    await expect(page.getByRole("table",{name:"Rates since kickoff"})).toBeVisible();
+    await expect(page.getByText("2027 results will appear as attendance is finalized.")).toBeVisible();
+    await page.getByRole("combobox",{name:"Weeks after kickoff"}).selectOption("1");
+    await expect(page.getByText("Jan 10, 2026 to Jan 16, 2026",{exact:false})).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("button",{name:"Overview",exact:true}).click();
+
+    const chart = page.locator("figure").filter({ has: page.getByRole("heading", { name: "Required attendance by week" }) });
+    await expect(chart).toContainText("50%");
+    await expect(chart).toContainText("1 of 2");
+    await expect(chart).toContainText("Team meetings (excludes outreach)");
+    const timing = page.getByRole("region", { name: "Arrival and departure timing" });
+    await expect(timing.getByText("1 late", { exact: true })).toBeVisible();
+    await expect(timing.getByText("1 early", { exact: true })).toBeVisible();
+    await expect(timing.getByText("1 of 2 recorded check-ins could be compared", { exact: false })).toBeVisible();
+    await page.getByLabel("From (Mountain)", { exact: true }).fill("2026-09-10");
+    await expect(chart).toHaveCount(0);
+    await expect(page.getByText("No records match these filters.")).toBeVisible();
+    await page.getByRole("button", { name: "Last 7 days", exact: true }).click();
+    await expect(chart).toContainText("50%");
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("stem_outreach");
+    await expect(chart).toContainText("STEM outreach");
+    await expect(chart).toContainText("100%");
+    await expect(timing.getByText("— late", { exact: true })).toBeVisible();
+    await expect(timing.getByText("0 early", { exact: true })).toBeVisible();
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("all");
+    await page.getByText("Weekly data table", { exact: true }).click();
+    await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toContainText("50%");
+    await page.getByRole("button", { name: "By member", exact: true }).click();
+    await page.getByRole("searchbox", { name: "Find a member" }).fill("Alex");
+    await page.getByRole("button", { name: "Alex Student", exact: true }).click();
+    const detail = page.getByRole("table", { name: "Member meeting detail" });
+    await expect(detail.getByRole("row").filter({ hasText: "Synthetic optional" })).toContainText("Optional");
+    await expect(detail.getByRole("row").filter({ hasText: "Synthetic missing" })).toContainText("Missing record");
+    await expect(page.getByText(/Synthetic private .* narrative/i)).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("stem_outreach");
+    await expect(page.getByRole("table", { name: "Attendance by member" })).toContainText("100%");
+    await page.getByRole("button", { name: "By meeting", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Attendance by meeting" })).toContainText("Synthetic outreach");
+    const find = page.getByRole("searchbox", { name: "Find a meeting" });
+    const picker = page.getByRole("combobox", { name: "Select a meeting" });
+    await find.fill("not-a-meeting");
+    await expect(page.getByText("No matching meetings.", { exact: false })).toBeVisible();
+    await find.fill("2026-09-09 outreach");
+    await expect(picker.locator("option")).toHaveCount(2);
+    await picker.selectOption("outreach");
+    const summary = page.getByRole("region", { name: "Selected meeting summary" });
+    await expect(summary).toContainText("100%");
+    await expect(summary).toContainText("1 attended");
+    await expect(summary.getByRole("button", { name: "Open meeting record" })).toBeVisible();
+    await expect(summary.getByRole("button", { name: "Older meeting" })).toBeDisabled();
+    await page.getByRole("button", { name: "Compare all matches" }).click();
+    await page.getByLabel("Meeting type", { exact: true }).selectOption("all");
+    await find.fill("");
+    await page.getByRole("button", { name: "Synthetic completed", exact: true }).click();
+    await expect(summary.getByRole("heading", { name: "Synthetic completed" })).toBeFocused();
+    await expect(summary.getByText("Late (15+ min after opening)", { exact: true }).locator("..")).toContainText("1");
+    await expect(summary.getByText("Early (before scheduled end)", { exact: true }).locator("..")).toContainText("1");
+    await summary.getByRole("button", { name: "Older meeting" }).click();
+    await expect(summary.getByRole("heading", { name: "Synthetic absent" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(calls).toEqual([]);
+  });
+}
+for (const role of ["student", "project_lead", "lead"]) {
+  test(`attendance data direct route remains hidden for ${role}`, async ({ page }) => {
+    await mock(page, role, { configure: seedAttendanceData });
+    await page.goto("/#attendance/data");
+    await expect(page.getByRole("navigation", { name: "Attendance views" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Attendance data", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Weekly attendance trend" })).toHaveCount(0);
+  });
+}
+
+test("a student can check in and out on a Not required makeup day", async ({page}) => {
+  const {data,calls}=await mock(page,"student",{configure:data=>{
+    data.meetings[0].meeting_type="other";
+    data.meetings[0].requirement="optional";
+    data.attendance[0].review_status="not_required";
+    data.snapshots[0].required=false;
+  }});
+  await page.goto("/#attendance/calendar");
+  await page.getByRole("button",{name:/Preseason build/}).click();
+  const d=page.getByRole("dialog");
+  await expect(d.getByText("You are not required at this meeting",{exact:true})).toBeVisible();
+  await d.getByLabel("6-digit meeting code").fill("123456");
+  await d.getByRole("button",{name:"Check in",exact:true}).click();
+  await expect(d.getByText("Check-in recorded",{exact:true})).toBeVisible();
+  await d.getByRole("button",{name:"Check out",exact:true}).click();
+  await d.getByRole("button",{name:"Confirm check-out",exact:true}).click();
+  await expect(d.getByText("Checked out",{exact:true})).toBeVisible();
+  expect(calls).toEqual([{meeting_id:"m1",code:"123456"},{meeting_id:"m1"}]);
+  expect(data.snapshots[0].required).toBe(false);
+  expect(data.attendance[0].review_status).toBe("not_required");
+  expect(data.strikes).toHaveLength(0);
 });

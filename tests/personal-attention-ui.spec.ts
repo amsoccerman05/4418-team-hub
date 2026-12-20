@@ -22,7 +22,7 @@ for(const width of [390,1440])test(`personal follow-through and exact task navig
  await expect(attention.getByRole('link',{name:/Repair #40/})).toHaveAttribute('href',`https://pit.frc4418.org/#issue/${id(40)}`);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/personal-attention-${width}.png`,fullPage:true});
  await attention.getByRole('link',{name:/Check intake alignment/}).click();const dialog=page.getByRole('dialog');await expect(dialog.getByLabel('Title',{exact:true})).toHaveValue('Check intake alignment');await dialog.getByRole('button',{name:'Close',exact:true}).click();await expect(dialog).toHaveCount(0);await expect(page).toHaveURL(/#planning\/my-work$/);
- await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(dialog).toHaveCount(0);await page.goBack();await expect(page.getByRole('heading',{name:'My 4418',exact:true})).toBeVisible();await page.goForward();await expect(page.getByRole('heading',{name:'My Work',exact:true})).toBeVisible();await expect(dialog).toHaveCount(0);
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(dialog).toHaveCount(0);await page.goBack();await expect(page.getByRole('heading',{name:'My 4418',exact:true})).toBeVisible();await page.goForward();await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(dialog).toHaveCount(0);
  c.tasks[0].status='done';repairs.length=0;await page.goto('/');await expect(page.getByRole('region',{name:'Needs your attention'})).toHaveCount(0);expect(mutations).toEqual([]);
 });
 // GET 503 retries are bounded by the dashboard's existing 15-second source budget.
