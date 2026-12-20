@@ -176,6 +176,15 @@ async function mock(page: Page, role = "student", options: { active?: boolean; c
       else if (path === "/rest/v1/rpc/planning_my_work_context") result = {user_id:user.id,season_id:null,seasons:[],boards:[],tasks:[]};
       else if (path === "/rest/v1/pit_issues") return route.fulfill({json:[],headers:{"content-range":"*/0","access-control-expose-headers":"content-range"}});
       else if (path.endsWith("/team_dashboard_context")) result = {name:'Team member',role,admin:false,personal:{percent:null,strikes:0,pending:0},next_meeting:null,orders:[],finance:{allowed:false,approvals:0,school:0},attention:null,robot:null,inventory:null,announcements:[]};
+      else if (path === "/rest/v1/team_attendance_shift_declarations") {
+        const request = route.request();
+        const query = new URL(request.url()).searchParams;
+        expect(request.method()).toBe("GET");
+        expect(query.get("student_id")).toBe(`eq.${user.id}`);
+        expect(query.get("effective_week")).toBe("gte.2027-01-11");
+        expect(query.get("select")).toBe("status,effective_week,kickoff_start,submitted_at,season_session_ids");
+        result = [];
+      }
       else if (path.endsWith("/team_attendance_outreach_summary")) result={goal:{target_hours:10,version:1},available_years:[2026,2025],period:{start_year:body.period_start_year??2026,current_start_year:2026,start_date:`${body.period_start_year??2026}-05-01`,end_date:`${(body.period_start_year??2026)+1}-04-30`,time_zone:'America/Denver'},can_configure:['mentor','admin'].includes(role),members:(role==='student'?data.members.filter(m=>m.student_id===user.id):data.members).map(m=>({student_id:m.student_id,display_name:m.display_name,hours:2.5,missing_checkouts:1}))};
       else if (path.endsWith("/team_attendance_policy_context")) result = data.policy || {user_id:user.id,can_review:role==="mentor",can_review_requests:role==="mentor",can_read_team:role!=="student",can_manage_meetings:role!=="student",can_start_year:role==="mentor",strike_year_start:null,people:[],warnings:[]};
       else if (path.endsWith("/team_attendance_weekly_shift_hours")) {
@@ -2081,6 +2090,64 @@ for (const width of [390, 1440]) test(`proposed attendance policy terminology an
  expect(calls).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/attendance-policy-${width}.png`,fullPage:true});
+});
+
+test('roster refresh blocks a stale member draft until latest values are loaded', async ({page}) => {
+ const {data,calls}=await mock(page,'mentor');
+ await page.goto('/#attendance/roster');
+ await page.locator('.att-record > summary').filter({hasText:'Alex Student'}).click();
+ const form=page.locator('.att-member');
+ await form.getByLabel('Team area').fill('Local draft area');
+ // Another authorized editor changes enrollment while this form is open.
+ data.members[0].member_status='prospective';data.members[0].team_area='Remote area';
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ await expect(form.getByRole('alert')).toContainText('Member details changed');
+ await expect(form.getByLabel('Team area')).toHaveValue('Local draft area');
+ await expect(form.getByRole('button',{name:'Save member',exact:true})).toBeDisabled();
+ expect(calls).toHaveLength(0);
+ await form.getByRole('button',{name:'Reload latest member',exact:true}).click();
+ await expect(form.getByLabel('Member status')).toHaveValue('prospective');
+ await expect(form.getByLabel('Team area')).toHaveValue('Remote area');
+ await expect(form.getByRole('alert')).toHaveCount(0);
+});
+
+test('member save preserves a rejected draft, prevents duplicate writes, and survives failed refresh', async ({page}) => {
+ const {data}=await mock(page,'mentor');
+ let attempts=0, writes=0;
+ let release!:()=>void;
+ const response=new Promise<void>(resolve=>{release=resolve;});
+ await page.route('**/rpc/team_attendance_manage',async route=>{
+  const body=route.request().postDataJSON();expect(body.action).toBe('member');attempts++;
+  if(attempts===1)return route.fulfill({status:503,json:{message:'Synthetic save unavailable'}});
+  expect(body.p).toEqual({student_id:student,member_status:'prospective',team_area:'New area'});
+  writes++;Object.assign(data.members[0],body.p);
+  await response;await route.fulfill({json:{}});
+ });
+ await page.goto('/#attendance/roster');
+ await page.locator('.att-record > summary').filter({hasText:'Alex Student'}).click();
+ const form=page.locator('.att-member');
+ await form.getByLabel('Member status').selectOption('prospective');
+ await form.getByLabel('Team area').fill('New area');
+ await form.getByRole('button',{name:'Save member',exact:true}).click();
+ await expect(page.getByRole('alert')).toContainText('Synthetic save unavailable');
+ await expect(form.getByLabel('Team area')).toHaveValue('New area');
+ await page.route('**/rpc/team_attendance_sync_my_rosters',r=>r.fulfill({status:503,json:{message:'Synthetic refresh unavailable'}}),{times:1});
+ await form.getByRole('button',{name:'Save member',exact:true}).click();
+ await expect.poll(()=>writes).toBe(1);
+ await expect(form.getByRole('button',{name:'Save member',exact:true})).toBeDisabled();
+ // Even a repeated programmatic form submission must not duplicate the in-flight save.
+ await form.evaluate(el=>(el as HTMLFormElement).requestSubmit());
+ release();
+ await expect(page.getByRole('alert')).toContainText('Synthetic refresh unavailable');
+ await expect(form.getByRole('status')).toContainText('Member saved');
+ await expect(form.getByRole('button',{name:'Save member',exact:true})).toBeDisabled();
+ expect(attempts).toBe(2);expect(writes).toBe(1);
+ await page.getByRole('button',{name:'Refresh',exact:true}).click();
+ await expect(form.getByRole('status')).toHaveCount(0);
+ await expect(form.getByLabel('Member status')).toHaveValue('prospective');
+ await expect(form.getByLabel('Team area')).toHaveValue('New area');
+ await expect(form.getByRole('button',{name:'Save member',exact:true})).toBeDisabled();
+ expect(writes).toBe(1);
 });
 
 function seedAttendanceData(data: Data) {

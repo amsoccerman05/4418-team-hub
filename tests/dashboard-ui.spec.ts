@@ -139,3 +139,26 @@ for(const width of [390,1440])test(`My assignments survives sign-in and session 
  await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();await expect(page).toHaveURL(/#planning\/my-work$/);await signInFixture(page);await expect(page.getByRole('heading',{name:'My Cards',exact:true})).toBeVisible();await expect(page.getByRole('dialog')).toHaveCount(0);
  await page.route('**/auth/v1/logout**',r=>r.fulfill({status:204}));await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByRole('heading',{name:'Team sign in',exact:true})).toBeVisible();expect(new URL(page.url()).hash).toBe('');
 });
+
+for(const mode of ['none','pending','approved','changes_requested','failure'] as const)test(`My 4418 shift card on a phone: ${mode}`,async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ await page.clock.install({time:new Date('2027-01-11T18:00:00Z')});
+ const dashboard=await setup(page);
+ dashboard.next_meeting={id:'00000000-0000-0000-0000-000000000010',title:'Monday build',type:'meeting',starts_at:'2027-01-12T00:30:00Z',ends_at:'2027-01-12T04:00:00Z',required:true,check_in_open:false,code_expires_at:null,physical_status:'pending'};
+ await page.route('**/rest/v1/team_attendance_shift_declarations?*',r=>{
+  const url=new URL(r.request().url());
+  expect(url.searchParams.get('student_id')).toBe('eq.00000000-0000-0000-0000-000000000001');
+  expect(r.request().method()).toBe('GET');
+  if(mode==='failure')return r.fulfill({status:500,json:{message:'Fixture failure'}});
+  return r.fulfill({json:mode==='none'?[]:[{status:mode,effective_week:'2027-01-11',submitted_at:'2027-01-09T12:00:00Z',kickoff_start:'2027-01-09',season_session_ids:[]}]});
+ });
+ await page.goto('/');
+ const card=page.locator('article').filter({has:page.getByRole('link',{name:'Open shift schedule'})});
+ const headings={none:'Set your schedule',pending:'Waiting for approval',approved:'Schedule approved',changes_requested:'Schedule changes requested',failure:'Your shift schedule'};
+ await expect(card.getByRole('heading',{name:headings[mode]})).toBeVisible();
+ await expect(card.getByRole('link',{name:'Open shift schedule'})).toHaveAttribute('href','#attendance/shift-schedule');
+ if(mode==='approved')await expect(card.getByText(/Next required meeting: Monday build/)).toBeVisible();
+ else await expect(card.getByText(/Next required meeting:/)).toHaveCount(0);
+ if(mode==='failure')await expect(card.getByText(/Schedule status is unavailable/)).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { dates, isUpcoming } from '../public/families/dates.mjs';
 import { familyCalendar } from '../scripts/write-family-calendar.mjs';
@@ -37,4 +38,34 @@ test('build schedule respects school closures, regional travel and Mountain dayl
   assert.equal(byId('heartland-load-in-2027'), undefined);
   assert.equal(byId('denver-load-in-2027'), undefined);
   assert.equal(dates.filter(event => event.id.startsWith('build-')).length, 56);
+});
+
+test('Families shows Saturday kickoff before the optional Sunday follow-up', () => {
+  const script = readFileSync(new URL('../public/families/families.mjs', import.meta.url), 'utf8').replace(/^import .*\n/, '');
+  const makeNode = () => ({
+    children: [], textContent: '',
+    querySelector: () => ({ remove() {} }),
+    append(child) { this.children.push(child); }
+  });
+  const render = stamp => {
+    const nodes = new Map();
+    runInNewContext(script, {
+      dates, updated: '2026-12-13', isUpcoming: event => isUpcoming(event, new Date(stamp)),
+      navigator: {}, document: {
+        createElement: makeNode,
+        getElementById: id => {
+          if (!nodes.has(id)) nodes.set(id, makeNode());
+          return nodes.get(id);
+        }
+      }
+    });
+    return nodes;
+  };
+  let view = render('2026-12-20T00:00:00Z');
+  assert.equal(view.get('next-meeting').children[0].textContent, 'Team kickoff');
+  assert.equal(view.get('next-milestone').children[0].textContent, 'Heartland Regional');
+  assert.equal(view.get('upcoming').children[1].children.at(-1).textContent, 'Optional');
+  view = render('2027-01-09T23:01:00Z');
+  assert.equal(view.get('next-meeting').children[0].textContent, 'Kickoff planning meeting');
+  assert.equal(view.get('next-meeting').children.at(-1).textContent, 'Optional follow-up meeting.');
 });

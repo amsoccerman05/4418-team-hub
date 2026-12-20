@@ -25,7 +25,7 @@ export function PlanningDashboard({data,season,onTask,onBoard}:{data:Context;sea
  </section>
  {canSeeAttention(data)&&<section className={`planning-card planning-attention ${attention.length?'has-attention':'is-clear'}`}>
   <div className="planning-card-heading"><h2><CircleAlert size={18} aria-hidden="true"/>Needs Attention</h2><span className="planning-badge">{attention.length}</span></div>
-  {attention.length?<><p>{counts('overdue')} overdue · {counts('blocked')} blocked · {counts('unassigned')} unassigned</p><ul>{attention.slice(0,3).map(({task,flags})=><li key={task.id}><button onClick={()=>onTask(task)}>{task.title}</button><span className="planning-attention-label">{flags.map(flag=>attentionLabels[flag]).join(' · ')}</span></li>)}</ul></>:<div className="planning-quiet-state"><CheckCircle2 size={24} aria-hidden="true"/><strong>No blocked, overdue, or unassigned cards</strong><p>Your active boards are clear.</p></div>}
+  {attention.length?<><p>{counts('overdue')} overdue · {counts('blocked')} blocked · {counts('unassigned')} unassigned · {counts('missingDue')} missing due date · {counts('waiting')} waiting</p><ul>{attention.slice(0,3).map(({task,flags})=><li key={task.id}><button onClick={()=>onTask(task)}>{task.title}</button><span className="planning-attention-label">{flags.map(flag=>attentionLabels[flag]).join(' · ')}</span></li>)}</ul></>:<div className="planning-quiet-state"><CheckCircle2 size={24} aria-hidden="true"/><strong>No cards need attention</strong><p>Your active boards are clear.</p></div>}
   <a className="planning-card-link" href="#planning/attention">Open Needs Attention <ArrowUpRight size={16} aria-hidden="true"/></a>
  </section>}
  <section className="planning-card planning-my-work">

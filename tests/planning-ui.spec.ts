@@ -74,7 +74,7 @@ for(const width of [390,1440])test(`dedicated Planning shell and Dashboard ${wid
  await dash.getByRole('button',{name:'Intake',exact:true}).click();await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();expect(calls).toHaveLength(0);expect(errors).toEqual([]);
 });
 test('Planning empty Dashboard, clear attention state, and Hub Systems entry',async({page})=>{
- await page.clock.setFixedTime(new Date('2027-01-06T12:00:00Z'));const {c}=await setup(page);await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Needs Attention'})).toBeVisible();await expect(page.getByText('No blocked, overdue, or unassigned cards',{exact:true})).toBeVisible();
+ await page.clock.setFixedTime(new Date('2027-01-06T12:00:00Z'));const {c}=await setup(page);await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Needs Attention'})).toBeVisible();await expect(page.getByText('No cards need attention',{exact:true})).toBeVisible();
  c.seasons=[];c.season_id=null;await page.getByRole('button',{name:'Refresh',exact:true}).click();await expect(page.getByRole('heading',{name:'No active planning season'})).toBeVisible();await expect(page.getByText('Create a season to build the master schedule, organize project boards, and assign work.')).toBeVisible();await expect(page.locator('.planning-dashboard')).toHaveCount(0);
  await page.goto('/#attendance');const link=page.locator('.hub-nav a[href="#planning"]');await expect(link).toBeVisible();expect(await link.evaluate(e=>e.previousElementSibling?.textContent)).toBe('Systems');await link.click();await expect(page.locator('.suite-brand strong')).toHaveText('Planning');
 });
@@ -325,7 +325,7 @@ for(const width of [390,1440])test(`Project Lead triages active-board cards with
  c.boards.push({...c.boards[0],id:'archived',name:'Archived board',active:false});
  c.tasks=[
   {...base,id:'triple',title:'Replace belt',status:'blocked',blocked_reason:'No spare',owner_ids:[],due_date:'2027-01-05'},
-  {...base,id:'unowned',title:'Label drawers',board_id:area,owner_ids:[],due_date:null},
+  {...base,id:'unowned',title:'Label drawers',board_id:area,owner_ids:[],due_date:'2027-01-20'},
   {...base,id:'today',title:'Set current limits',due_date:'2027-01-06'},
   {...base,id:'done',title:'Completed wiring',status:'done',owner_ids:[],due_date:'2027-01-01'},
   {...base,id:'archived',title:'Archived issue',board_id:'archived',status:'blocked'},
@@ -383,4 +383,68 @@ test('Student My Cards filters assigned cards; team triage remains unavailable o
  await expect(page.getByText('Needs Attention is for Project Leads and mentors.',{exact:false})).toBeVisible();
  await expect(page.getByText('Another person’s late card')).toHaveCount(0);
  expect(calls).toEqual([]);
+});
+
+test('Lead queue distinguishes unscheduled work and actionable dependencies from backlog',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ await page.clock.setFixedTime(new Date('2027-01-06T19:00:00Z'));
+ const {c,calls}=await setup(page,false);
+ c.can_manage_tasks=true;
+ const base=c.tasks[0],board=base.board_id;
+ c.tasks=[
+  {...base,id:'stock',title:'Confirm stock',status:'blocked',due_date:'2027-01-07',owner_ids:['other']},
+  {...base,id:'mill',title:'Mill bracket',status:'in_progress',due_date:null},
+  {...base,id:'later',title:'Sketch spare bracket',status:'backlog',due_date:null},
+  {...base,id:'complete',title:'Measure frame',status:'done',due_date:null},
+ ];
+ c.dependencies=[
+  {id:'a',board_id:board,predecessor_task_id:'stock',successor_task_id:'mill'},
+  {id:'b',board_id:board,predecessor_task_id:'complete',successor_task_id:'mill'},
+  {id:'c',board_id:board,predecessor_task_id:'not-visible',successor_task_id:'mill'},
+ ];
+ await page.goto('/#planning/attention');
+ await expect(page.locator('.planning-task').first()).toContainText('Confirm stock');
+ await expect(page.getByText('Sketch spare bracket',{exact:true})).toHaveCount(0);
+ const reason=page.getByRole('combobox',{name:'Reason',exact:true});
+ await reason.selectOption('missingDue');
+ await expect(page.locator('.planning-queue-count')).toHaveText('1 of 2 cards needing attention');
+ await reason.selectOption('waiting');
+ await expect(page.locator('.planning-task')).toContainText('Mill bracket');
+ await expect(page.getByText('Waiting on',{exact:true})).toBeVisible();
+ await expect(page.getByText('Measure frame',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('not-visible',{exact:true})).toHaveCount(0);
+ await expect(page.getByText('· Teammate',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Confirm stock',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Edit task'}).getByLabel('Title',{exact:true})).toHaveValue('Confirm stock');
+ expect(calls).toEqual([]);
+});
+
+test('lead assigns work in one save at phone width and keeps a rejected draft',async({page})=>{
+ await page.setViewportSize({width:390,height:900});
+ const {c,calls}=await setup(page,false);c.can_manage_tasks=true;
+ await page.goto('/#planning/boards/10000000-0000-4000-8000-000000000010');
+ await page.getByRole('button',{name:'Assign work',exact:true}).click();
+ const d=page.getByRole('dialog',{name:'Assign work'});
+ await d.getByLabel('Title',{exact:true}).fill('Fit intake roller');
+ await d.getByLabel('Owner',{exact:true}).selectOption(uid);
+ await d.getByLabel('Due date',{exact:true}).fill('2027-01-15');
+ await d.getByLabel('What done looks like',{exact:true}).fill('Roller spins freely in both supports.');
+ await chooseOwners(page,'Co-assignees',['Teammate']);
+ await page.route('**/rest/v1/rpc/planning_save',r=>r.fulfill({status:400,json:{message:'Synthetic validation error'}}),{times:1});
+ await d.getByRole('button',{name:'Assign work',exact:true}).click();
+ await expect(d.getByRole('alert')).toContainText('Your edits are still here');
+ await expect(d.getByLabel('Owner',{exact:true})).toHaveValue(uid);
+ await expect(d.getByLabel('What done looks like',{exact:true})).toHaveValue('Roller spins freely in both supports.');
+ await d.getByRole('button',{name:'Assign work',exact:true}).click();
+ await expect(d).toHaveCount(0);
+ expect(calls).toHaveLength(1);
+ expect(calls[0]).toMatchObject({entity:'task',p:{owner_ids:[uid,'other'],due_date:'2027-01-15',description:'Roller spins freely in both supports.',status:'todo'}});
+ c.can_manage_tasks=false;
+ await page.goto('/#planning/my-work');
+ await expect(page.getByRole('button',{name:'Fit intake roller',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Fit bearing',exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.goto('/#planning/boards/10000000-0000-4000-8000-000000000010');
+ await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Assign work',exact:true})).toHaveCount(0);
 });
