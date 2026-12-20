@@ -395,6 +395,7 @@ test('lead assigns work in one save at phone width and keeps a rejected draft',a
  await d.getByLabel('Owner',{exact:true}).selectOption(uid);
  await d.getByLabel('Due date',{exact:true}).fill('2027-01-15');
  await d.getByLabel('What done looks like',{exact:true}).fill('Roller spins freely in both supports.');
+ await chooseOwners(page,'Co-assignees',['Teammate']);
  await page.route('**/rest/v1/rpc/planning_save',r=>r.fulfill({status:400,json:{message:'Synthetic validation error'}}),{times:1});
  await d.getByRole('button',{name:'Assign work',exact:true}).click();
  await expect(d.getByRole('alert')).toContainText('Your edits are still here');
@@ -403,7 +404,7 @@ test('lead assigns work in one save at phone width and keeps a rejected draft',a
  await d.getByRole('button',{name:'Assign work',exact:true}).click();
  await expect(d).toHaveCount(0);
  expect(calls).toHaveLength(1);
- expect(calls[0]).toMatchObject({entity:'task',p:{owner_ids:[uid],due_date:'2027-01-15',description:'Roller spins freely in both supports.',status:'todo'}});
+ expect(calls[0]).toMatchObject({entity:'task',p:{owner_ids:[uid,'other'],due_date:'2027-01-15',description:'Roller spins freely in both supports.',status:'todo'}});
  c.can_manage_tasks=false;
  await page.goto('/#planning/my-work');
  await expect(page.getByRole('button',{name:'Fit intake roller',exact:true})).toBeVisible();
