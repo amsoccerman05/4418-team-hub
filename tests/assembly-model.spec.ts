@@ -148,3 +148,21 @@ test('canonical PostgreSQL dates preserve raw infinities, BCE and extended years
  for(const [start,due] of [['infinity','2026-10-06'],['2026-10-06','-infinity'],['0001-01-01','0001-12-31 BC'],['0001-01-01 BC','0100-12-31 BC'],['10000-01-01','9999-12-31']]){const c=fixture();Object.assign(c.tasks[0],{start_date:start,due_date:due});expect(()=>api.assertAssemblyContext(c,actor,board)).toThrow(/invalid response/);}
  for(const date of ['0000-01-01','0000-01-01 BC','4714-11-23 BC','4715-01-01 BC','5874898-01-01','0002-02-29 BC','1900-02-29','10001-02-29','2026-02-30','2026-00-10','2026-13-01','2026-01-00','2026-01-32','2026-1-01','+10000-01-01','010000-01-01','Infinity','+infinity','tomorrow']){const c=fixture();Object.assign(c.tasks[0],{start_date:null,due_date:date});expect(()=>api.assertAssemblyContext(c,actor,board),date).toThrow(/invalid response/);}
 });
+
+test('milestone readiness distinguishes stale passes, manual purchases and empty scope',()=>{
+ const data=fixture();
+ data.parts[0].current_revision_id=id(41);
+ data.parts[0].status='needs_review';
+ data.components[0].status='ordered';
+ data.tasks[0].owners=[];
+ const summary=api.milestoneScope(data);
+ expect(summary.cad.blocked).toHaveLength(1);
+ expect(summary.components.blocked).toHaveLength(1);
+ expect(summary.assembly.unowned).toHaveLength(1);
+ expect(summary.checks).toEqual({total:0,stale:1,problems:[]});
+ data.checks.push({...data.checks[0],id:id(51),revision_id:id(41),outcome:'failed'});
+ data.revisions.push({...data.revisions[0],id:id(41),revision_number:2});
+ expect(api.milestoneScope(data).checks.problems).toHaveLength(1);
+ const empty=api.milestoneScope({parts:[],revisions:[],components:[],tasks:[],linked_task_ids:[],checks:[]});
+ expect([empty.cad.total,empty.components.total,empty.assembly.total,empty.checks.total]).toEqual([0,0,0,0]);
+});

@@ -1,16 +1,16 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {ClipboardCheck,PackageCheck,Plus,RefreshCw,Wrench,X} from 'lucide-react';
-import type {Task} from '../service';
+import type {Item,Task} from '../service';
 import {taskStatuses} from '../service';
 import {fabricationStatuses} from '../../fabrication/model';
 import type {AssemblyAction,AssemblyComponent,AssemblyContext,AssemblyPayload,AssemblyCheck,CheckInput,ComponentInput} from './types';
-import {componentStatuses,checkKinds,checkOutcomes,validateComponent,validateCheck,isStaleCheck,latestChecks,snapshotText} from './model';
+import {componentStatuses,checkKinds,checkOutcomes,validateComponent,validateCheck,isStaleCheck,latestChecks,snapshotText,milestoneScope} from './model';
 import {AssemblyServiceError,loadAssembly,mutateAssembly,reconcileAssembly} from './service';
 import {pendingAssemblySave,rememberAssemblySave,finishAssemblySave,assemblyStorageAvailable} from './session';
 import './assembly.css';
 
 type Edit={kind:'component';value:AssemblyComponent|null}|{kind:'check';value:AssemblyCheck|null}|{kind:'snapshot'}|{kind:'tasks'};
-export function Assembly({actorId,boardId,route,onTask}:{actorId:string;boardId:string;route:string;onTask:(task:Task)=>void}){
+export function Assembly({actorId,boardId,route,onTask,milestone}:{actorId:string;boardId:string;route:string;onTask:(task:Task)=>void;milestone?:Item}){
  const [data,setData]=useState<AssemblyContext|null>(null),[error,setError]=useState(''),[feedback,setFeedback]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[edit,setEdit]=useState<Edit|null>(null),[pending,setPending]=useState(()=>pendingAssemblySave(actorId));
  const live=useRef(true),epoch=useRef(0),requests=useRef(new Set<AbortController>()),saving=useRef(false),editor=useRef<Edit|null>(null);editor.current=edit;
  const current=()=>live.current&&location.hash===route;
@@ -25,7 +25,7 @@ export function Assembly({actorId,boardId,route,onTask}:{actorId:string;boardId:
  return <section className="assembly" aria-label="Project assembly and testing"><header className="assembly-heading"><div><span className="assembly-eyebrow">From parts to a tested subsystem</span><h3>Assembly & testing</h3><p>Track what is on hand, the work still open, and the evidence from each check.</p></div><button disabled={loading||busy} onClick={()=>void refresh()}><RefreshCw size={15}/>Refresh assembly</button></header>
  {pending&&<aside className="assembly-notice" aria-label="Pending assembly save"><strong>A save needs to be checked</strong><p>Its result is unconfirmed. Check before creating another change.{!assemblyStorageAvailable()?' Keep this tab open until the result is resolved.':''}</p><div className="assembly-actions"><button disabled={busy} onClick={()=>void recover()}>Check save status</button><button disabled={busy} onClick={()=>void recover(true)}>Cancel pending request</button></div></aside>}
  {error&&<p className="assembly-error" role="alert">{error}</p>}{feedback&&<p role="status" className="assembly-feedback">{feedback}</p>}{loading&&<p role="status">Loading assembly record…</p>}
- {data&&<><AssemblyFacts data={data} boardId={boardId} canEdit={canEdit} onTask={onTask} open={open} save={save}/> {edit&&<AssemblyEditor key={edit.kind+('value' in edit?edit.value?.id||'new':'')} edit={edit} data={data} busy={busy||!!pending} error={error} onClose={close} onSave={(action,p)=>void save(action,p)}/>}</>}
+ {data&&<>{!loading&&<MilestoneReadiness data={data} milestone={milestone} onTask={onTask}/>}<AssemblyFacts data={data} boardId={boardId} canEdit={canEdit} onTask={onTask} open={open} save={save}/> {edit&&<AssemblyEditor key={edit.kind+('value' in edit?edit.value?.id||'new':'')} edit={edit} data={data} busy={busy||!!pending} error={error} onClose={close} onSave={(action,p)=>void save(action,p)}/>}</>}
  </section>;
 }
 /** Shared presentation for the authenticated workspace and synthetic, read-only local previews. */
@@ -58,4 +58,20 @@ function AssemblyEditor({edit,data,busy,error,onClose,onSave}:{edit:Edit;data:As
  {edit.kind==='tasks'&&<><p>Link an existing task from this project. Its owners, status, due date, and blockers remain in Planning.</p><label>Planning task<select aria-label="Planning task" autoFocus required value={task} onChange={e=>setTask(e.target.value)}><option value="">Choose task</option>{data.tasks.filter(t=>!data.linked_task_ids.includes(t.id)).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label></>}
  {edit.kind==='snapshot'&&<><p>This saves the current counts and timestamp for your Saturday discussion. Nothing is inserted into a review or deck until you choose that snapshot in the weekly update.</p><label>Discussion notes <span>(optional)</span><textarea autoFocus maxLength={2000} rows={4} value={notes} onChange={e=>setNotes(e.target.value)} placeholder="What do these results mean? What should the team discuss?"/></label></>}
  </fieldset></div><footer><button type="button" onClick={onClose}>Close</button><button className="planning-primary" type="submit" disabled={busy}>{busy?'Saving…':edit.kind==='snapshot'?'Capture snapshot':'Save'}</button>{busy&&<small role="status">Closing clears the draft. Check the save result from the project.</small>}</footer></form></Dialog>;
+}
+
+function MilestoneReadiness({data,milestone,onTask}:{data:AssemblyContext;milestone?:Item;onTask:(task:Task)=>void}){
+ const facts=milestoneScope(data);
+ const names=(rows:{name:string}[])=>rows.slice(0,3).map(row=>row.name).join(', ')+(rows.length>3?', and more':'');
+ return <section className="assembly-panel" aria-label="Milestone readiness">
+  <h4>Next outstanding milestone</h4>
+  {milestone?<p><strong>{milestone.title}</strong> · <time dateTime={milestone.start_date}>{milestone.start_date}</time> · <a href="#planning/plan">Open Season Plan</a></p>:<p>No open Season Plan milestone is linked to this project. <a href="#planning/plan">Open Season Plan</a></p>}
+  <p className="assembly-hint">These are project-wide records, not a milestone-specific checklist or approval.</p>
+  <ul>
+   <li><a href={`#fabrication/projects/${data.board_id}`}>Fabrication</a>: {!facts.cad.total?'No parts recorded.':facts.cad.blocked.length?`Current revision not cleared: ${names(facts.cad.blocked)}.`:'No recorded revision waiting for clearance.'} {!!facts.cad.unfinished&&`${facts.cad.unfinished} part(s) not yet made.`}</li>
+   <li>Purchased components (manual): {!facts.components.total?'None recorded.':facts.components.blocked.length?`Not recorded on hand: ${names(facts.components.blocked)}.`:'All recorded lines marked received or installed.'}</li>
+   <li>Assembly: {!facts.assembly.total?'No tasks linked.':`${facts.assembly.unfinished} visible linked task(s) open; ${facts.assembly.unowned.length} without an active owner.`} {!!facts.assembly.unavailable&&`${facts.assembly.unavailable} linked task(s) unavailable.`}{facts.assembly.unowned.slice(0,3).map(task=><div key={task.id}><button type="button" onClick={()=>onTask(task)}>{task.title}</button></div>)}</li>
+   <li>Testing: {!facts.checks.total?'No current checks recorded.':facts.checks.problems.length?`${facts.checks.problems.length} failed or blocked: ${facts.checks.problems.slice(0,3).map(check=>check.title).join(', ')}.`:'No recorded current check failed or blocked.'} {!!facts.checks.stale&&`${facts.checks.stale} older revision check(s) excluded.`}</li>
+  </ul>
+ </section>;
 }
