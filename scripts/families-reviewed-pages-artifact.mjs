@@ -44,7 +44,7 @@ export function prepareReviewedPagesArtifact(payload, baseline = dates) {
     // Protect major event cards, including required kickoff, and the separately
     // labelled Sunday follow-up; this pilot adapter changes regular meetings only.
     if ((prior && (prior.type !== 'meeting' || prior.allDay || id === 'build-2027-01-10')) ||
-        (!prior && (!/^meeting-[a-z0-9-]{12,64}$/.test(id) || cancelled))) {
+        (!prior && !/^meeting-[a-z0-9-]{12,64}$/.test(id))) {
       throw new Error('This public event is not managed by the pilot publisher');
     }
     if (cancelled !== undefined && typeof cancelled !== 'boolean') throw new Error('Invalid cancellation');
