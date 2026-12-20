@@ -60,3 +60,38 @@ export function buildSnapshot(publications, updatedDay, baseline = dates) {
   events.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return { events, ics: familyCalendar(events, updatedDay) };
 }
+
+const escapeHtml = text => String(text).replaceAll('&', '&amp;')
+  .replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+// Demonstration only. The live authenticated Hub does not import this renderer.
+export function renderMentorMock(actor, meetings, preview) {
+  const opts = selectableMeetings(actor, meetings)
+    .map(meeting => '<option value="' + escapeHtml(meeting.id) + '">' + escapeHtml(meeting.start) + '</option>')
+    .join('');
+  const event = preview?.event;
+  return '<h1>Families calendar preview</h1><p>Mock only. Nothing is published.</p>' +
+    '<label>Meeting <select>' + opts + '</select></label>' +
+    '<label>Public title <input maxlength="100"></label>' +
+    '<label>Public location <input maxlength="180"></label>' +
+    '<button type="button">Preview</button>' +
+    (event ? '<section aria-label="Public preview"><h2>' + escapeHtml(event.title) + '</h2><p>' +
+      [event.start, event.end, event.location].filter(Boolean).map(escapeHtml).join(' · ') +
+      '</p><button type="button">Confirm public schedule update</button></section>' : '');
+}
+
+// Prepare both files together for a disposable artifact, never upload or hand
+// either output to Pages independently. The path names intentionally match live.
+export function renderSnapshotArtifacts(publications, updatedDay, revision, baseline = dates) {
+  if (!Number.isSafeInteger(revision) || revision < 1 || !/^\d{4}-\d\d-\d\d$/.test(updatedDay)) {
+    throw new Error('A valid reviewed snapshot revision and date are required');
+  }
+  const snapshot = buildSnapshot(publications, updatedDay, baseline);
+  return Object.freeze({
+    'families/dates.mjs': 'export { isUpcoming } from "./schedule-timing.mjs";\n' +
+      'export const updated = ' + JSON.stringify(updatedDay) + ';\n' +
+      'export const revision = ' + revision + ';\n' +
+      'export const dates = ' + JSON.stringify(snapshot.events) + ';\n',
+    'families/4418-family-schedule.ics': snapshot.ics
+  });
+}
