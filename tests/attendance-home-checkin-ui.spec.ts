@@ -12,7 +12,7 @@ async function setup(page:Page,options:{signed?:boolean;role?:string;active?:boo
  if(options.signed!==false)await page.addInitScript(session=>localStorage.setItem('4418-team-hub-auth',JSON.stringify(session)),session);
  const m={id:mid,title:'Correct build meeting',meeting_type:'preseason',starts_at:'2026-10-27T17:00:00Z',ends_at:'2026-10-27T19:00:00Z',late_minutes:10,requirement:options.optional?'selected':'active',status:'open',check_in_open:true,code_expires_at:'2026-10-27T17:30:00Z',version:1};
  const a={id:'attendance',meeting_id:mid,student_id:uid,physical_status:'pending',review_status:options.optional?'not_required':'none',checked_in_at:null as string|null,left_at:null as string|null,notice_at:null,notice_reason:'',review_reason:'',reviewed_at:null,reviewed_by:null,version:1};
- const state={m,a,meetings:[m,{...m,id:other,title:'Different meeting'}],rostered:!options.autoEnroll,required:!options.optional,writes:[] as {name:string;args:any}[],syncCalls:[] as unknown[],rosterAdds:0,syncFailures:options.syncFailures||0,dataReads:[] as string[],ownReads:[] as string[],delay:0};
+ const state={m,a,meetings:[m,{...m,id:other,title:'Different meeting'}],rostered:!options.autoEnroll,required:!options.optional,writes:[] as {name:string;args:any}[],syncCalls:[] as unknown[],rosterAdds:0,syncFailures:options.syncFailures||0,dataReads:[] as string[],ownReads:[] as string[],delay:0,checkoutAt:now,checkoutStatus:'left_early'};
  await page.route('**/auth/v1/token**',r=>r.fulfill({json:session}));
  await page.route('**/auth/v1/logout**',r=>r.fulfill({status:204}));
  await page.route('**/rest/v1/**',async r=>{
@@ -42,7 +42,7 @@ async function setup(page:Page,options:{signed?:boolean;role?:string;active?:boo
     if(args.code!=='123456')return r.fulfill({status:400,json:{message:'Invalid meeting code'}});
     Object.assign(a,{physical_status:'present',checked_in_at:now});return r.fulfill({json:{status:'checked_in',message:'Checked in'}});
    }
-   Object.assign(a,{physical_status:'left_early',left_at:now});return r.fulfill({json:{}});
+   Object.assign(a,{physical_status:state.checkoutStatus,left_at:state.checkoutAt});return r.fulfill({json:{}});
   }
   return r.fulfill({json:[],headers:{'content-range':'*/0','access-control-expose-headers':'content-range'}});
  });
@@ -165,7 +165,8 @@ for(const width of [390,1440])test(`checkout confirmation works without native d
  await page.setViewportSize({width,height:900});
  const s=await setup(page);
  // 9:03 p.m. Mountain, three minutes after the meeting ended.
- await page.clock.setFixedTime(new Date('2026-10-28T03:03:00Z'));
+ s.checkoutAt='2026-10-28T03:03:00Z';s.checkoutStatus='present';
+ await page.clock.setFixedTime(new Date(s.checkoutAt));
  s.m.starts_at='2026-10-27T23:30:00Z';s.m.ends_at='2026-10-28T03:00:00Z';
  s.m.status='finalized';s.a.checked_in_at='2026-10-27T23:30:00Z';s.a.physical_status='present';
  // Reproduce the environment constraint: native confirmation cannot open.
