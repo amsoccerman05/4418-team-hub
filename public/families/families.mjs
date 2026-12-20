@@ -31,9 +31,11 @@ function feature(id, event, fallback) {
   if (event.url) append(parent, 'a', 'Official event info').href = event.url;
 }
 const upcoming = dates.filter(event => isUpcoming(event));
-const meetings = upcoming.filter(event => event.type === 'meeting');
-feature('next-meeting', meetings[0], 'No new meeting is posted yet. Check team updates before heading in.');
-feature('next-milestone', upcoming.find(event => event.type === 'milestone'), 'No new major date is posted yet.');
+const teamMeeting = upcoming.find(event => event.type === 'meeting' || event.id === 'kickoff-2027');
+const optionalNote = 'Optional follow-up meeting.';
+const withAttendanceNote = event => event?.id === 'build-2027-01-10' ? { ...event, note: optionalNote } : event;
+feature('next-meeting', withAttendanceNote(teamMeeting), 'No new meeting is posted yet. Check team updates before heading in.');
+feature('next-milestone', upcoming.find(event => event.type === 'milestone' && event.id !== teamMeeting?.id), 'No new major date is posted yet.');
 
 if (upcoming.length) by('no-dates').hidden = true;
 for (const event of upcoming) {
@@ -41,7 +43,8 @@ for (const event of upcoming) {
   const heading = event.url ? append(row, 'a', event.title) : append(row, 'strong', event.title);
   if (event.url) heading.href = event.url;
   append(row, 'span', displayDate(event) + (event.location ? ' · ' + event.location : ''));
-  if (event.type === 'logistics' && event.note) append(row, 'span', event.note, 'muted');
+  if (event.id === 'build-2027-01-10') append(row, 'span', 'Optional', 'muted');
+  if ((event.type === 'logistics' || event.id === 'kickoff-2027') && event.note) append(row, 'span', event.note, 'muted');
 }
 by('updated').textContent = 'Dates checked ' + shortFormat.format(localNoon(updated)) + ', ' + updated.slice(0, 4);
 if (navigator.clipboard?.writeText) {
