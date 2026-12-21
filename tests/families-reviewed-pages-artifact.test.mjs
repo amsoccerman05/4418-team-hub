@@ -25,3 +25,36 @@ test('private input and kickoff overrides fail closed; cancellation drops both a
   assert.equal((await decode(files)).dates.some(e => e.id === revised.id),false);
   assert.doesNotMatch(files['families/4418-family-schedule.ics'],/UID:build-2027-01-11@frc4418.org/);
 });
+
+
+test('Pages command leaves static assets intact without a manifest and rejects malformed input before writing', async () => {
+  const { mkdtemp, mkdir, writeFile, readFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const cwd = await mkdtemp(join(tmpdir(), 'reviewed-families-'));
+  const out = file => join(cwd, 'dist/families', file);
+  const run = () => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/apply-reviewed-families-pages.mjs', import.meta.url))], { cwd, encoding: 'utf8' });
+  const manifest = join(cwd, 'config/families-public-reviewed.json');
+  try {
+    await mkdir(join(cwd, 'dist/families'), { recursive: true });
+    await mkdir(join(cwd, 'config'));
+    await writeFile(out('dates.mjs'), 'original dates');
+    await writeFile(out('4418-family-schedule.ics'), 'original calendar');
+    assert.equal(run().status, 0);
+    assert.equal(await readFile(out('dates.mjs'), 'utf8'), 'original dates');
+    await writeFile(manifest, JSON.stringify({...payload, extra: 'unreviewed field'}));
+    assert.notEqual(run().status, 0);
+    assert.equal(await readFile(out('dates.mjs'), 'utf8'), 'original dates');
+    assert.equal(await readFile(out('4418-family-schedule.ics'), 'utf8'), 'original calendar');
+    await writeFile(manifest, JSON.stringify(payload));
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const expected = prepareReviewedPagesArtifact(payload);
+    assert.equal(await readFile(out('dates.mjs'), 'utf8'), expected['families/dates.mjs']);
+    assert.equal(await readFile(out('4418-family-schedule.ics'), 'utf8'), expected['families/4418-family-schedule.ics']);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
