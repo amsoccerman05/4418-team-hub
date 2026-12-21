@@ -448,3 +448,25 @@ test('lead assigns work in one save at phone width and keeps a rejected draft',a
  await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Assign work',exact:true})).toHaveCount(0);
 });
+
+for(const leader of ['mentor','project lead'] as const)test(`Planning Metrics for a ${leader} at phone width`,async({page})=>{
+ await page.setViewportSize({width:390,height:900});await page.clock.setFixedTime(new Date('2027-01-06T12:00:00Z'));
+ const {c,calls}=await setup(page,leader==='mentor');c.can_manage_tasks=leader==='project lead';
+ c.tasks[0].status='blocked';c.tasks[0].due_date='2027-01-05';
+ c.tasks.push({...c.tasks[0],id:'undated',status:'todo',due_date:null});
+ c.boards.push({...c.boards[0],name:'Archived test board',id:'archived',active:false});
+ c.tasks.push({...c.tasks[0],id:'archived-task',board_id:'archived'});
+ c.tasks.push({...c.tasks[0],id:'hidden-task',board_id:'not-visible'});
+ await page.goto('/#planning');await page.getByRole('link',{name:'Planning Metrics',exact:true}).click();
+ const totals=page.getByRole('region',{name:'Season totals'});
+ await expect(totals.locator('dd')).toHaveText(['2','1','1','1','0','1']);
+ await expect(page.getByRole('link',{name:'Archived test board',exact:true})).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.getByRole('link',{name:'Intake',exact:true}).click();await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();expect(calls).toHaveLength(0);
+});
+test('Planning Metrics hides the link and refuses a student deep link',async({page})=>{
+ await setup(page,false);await page.goto('/#planning');await expect(page.getByRole('heading',{name:'Work status'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'Planning Metrics',exact:true})).toHaveCount(0);
+ await page.goto('/#planning/metrics');await expect(page.getByText('Planning metrics are available to mentors and planning leads.')).toBeVisible();
+ await expect(page.getByRole('region',{name:'Planning metrics summary'})).toHaveCount(0);
+});
