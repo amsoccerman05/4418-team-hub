@@ -319,3 +319,10 @@
 .planning-attention-tags{display:flex;flex-wrap:wrap;gap:.35rem}
 .planning-queue-count{font-size:.9rem;color:var(--suite-muted)}
 .planning-queue-link{display:inline-flex;align-items:center;min-height:40px;font-weight:600}
+
+/* Metrics are aggregates; keep labels readable in compact board cards. */
+.planning-dashboard[aria-label="Planning metrics summary"]{grid-template-columns:minmax(0,1fr)}
+.planning-dashboard[aria-label="Planning metrics summary"] .planning-counts{grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
+.planning-dashboard[aria-label="Planning metrics summary"] .planning-counts dt{display:block;min-height:auto;overflow-wrap:anywhere}
+.planning-dashboard[aria-label="Planning metrics summary"] h3{overflow-wrap:anywhere}
+@media(min-width:850px){.planning-dashboard[aria-label="Planning metrics summary"]>section:first-child .planning-counts{grid-template-columns:repeat(6,minmax(0,1fr))}}
