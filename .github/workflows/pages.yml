@@ -187,6 +187,10 @@ jobs:
           path: test-results/design-decision-ui-*/**/*
           if-no-files-found: ignore
           retention-days: 7
+      - name: Validate and stage the reviewed public Families calendar
+        run: |
+          node --test tests/families-publish-preview.test.mjs tests/families-reviewed-pages-artifact.test.mjs
+          node scripts/apply-reviewed-families-pages.mjs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
