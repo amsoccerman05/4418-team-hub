@@ -138,7 +138,8 @@ test("weekly input uses Mountain Monday and does not auto-enforce commitment hou
   expect(result.upcoming.map(r => r.id)).toEqual(["d"]);
 });
 
-const nextWeek = `(${thisWeek}+7)`;
+// The +8-day fixture models recurrence within a single calendar year.
+const nextWeek = `(select monday from (select ${thisWeek}+7*n as monday from generate_series(1,3) n) fixture_weeks where extract(year from monday)=extract(year from monday+8) order by monday limit 1)`;
 const seasonInsert = (sessions: string[], commitment = "part_time") => db.query<any>(
   `insert into ${table}(commitment,effective_week,shifts,season_session_ids)
    values ($1,${nextWeek},$2,$3::uuid[]) returning id,status,season_planned_minutes`,
