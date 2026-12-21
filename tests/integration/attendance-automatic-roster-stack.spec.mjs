@@ -92,7 +92,8 @@ export async function runAttendanceAutomaticRosterIntegration({base,anonKey,sql,
  // ordinary roster checks. No published calendar or real member data.
  for(const path of seasonPlanMigrations)sql(readFileSync(new URL(`../../${path}`,import.meta.url),'utf8'));
  sql("notify pgrst, 'reload schema';");
- const week=sql("select (date_trunc('week',now() at time zone 'America/Denver')::date+7)::text");
+ // Test same-year season recurrence without crossing New Year's on the runner clock.
+ const week=sql("select (select monday from (select date_trunc('week',now() at time zone 'America/Denver')::date+7*n as monday from generate_series(1,3) n) fixture_weeks where extract(year from monday)=extract(year from monday+8) order by monday limit 1)::text");
  await waitFor(async()=>{
   const r=await rpc('team_attendance_season_plan_sessions',{week},student);
   if(r.status===404)return false;
