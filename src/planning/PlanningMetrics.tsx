@@ -22,8 +22,8 @@ export function PlanningMetrics({data,actorId}:{data:Context;actorId:string}){
  const today=localDate(),boards=data.boards.filter(b=>b.active);
  const visible=new Set(boards.map(b=>b.id));
  const tasks=data.tasks.filter(t=>visible.has(t.board_id));
- const cards=(counts:ReturnType<typeof countCards>)=><dl className="planning-counts">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><div key={k}><dt>{labels[k]}</dt><dd>{counts[k]}</dd></div>)}</dl>;
- return <section className="planning-dashboard" aria-label="Planning metrics summary">
+ const cards=(counts:ReturnType<typeof countCards>)=><dl className="planning-counts">{(Object.keys(labels) as (keyof typeof labels)[]).map(k=><div key={k} data-metric={k}><dt>{labels[k]}</dt><dd>{counts[k]}</dd></div>)}</dl>;
+ return <section className="planning-dashboard planning-metrics" aria-label="Planning metrics summary">
   <section className="planning-card" aria-labelledby="metrics-total">
    <h2 id="metrics-total">Season totals</h2>
    <p>Counts cover active boards you can view. Blocked, overdue and undated cards are subsets of active work and can overlap. Overdue means the due date has passed.</p>

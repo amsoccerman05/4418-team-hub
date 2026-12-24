@@ -88,3 +88,27 @@
 .att-weekly-hours-heading { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; align-items: center; }
 .att-weekly-hours-list p { margin: 7px 0; }
 .att-weekly-hours-list progress { width: 100%; accent-color: var(--suite-primary); }
+
+/* Reuse the same spacing and action sizes as attendance and planning. */
+.att-shift-workspace > .att-shift-card,
+.att-shift-card fieldset,
+.att-shift-workspace .att-season-shift-week,
+.att-season-shift-summary,
+.att-season-shift-list .att-shift-check,
+.att-weekly-hours-list > li { border-radius: var(--radius-card); }
+.att-shift-card fieldset { padding: var(--space-3); }
+.att-shift-actions { gap: var(--space-2); margin-top: var(--space-3); }
+.att-shift-actions button, .att-season-shift-summary button { min-height: 44px; }
+.att-shift-day { gap: var(--space-2); padding-block: var(--space-2); }
+.att-season-shift-list .att-shift-check:has(input:focus-visible) {
+  outline: 3px solid var(--suite-primary);
+  outline-offset: 2px;
+}
+.att-season-shift-session { overflow-wrap: anywhere; }
+@media(max-width:550px) {
+  .att-shift-workspace .att-dashboard-heading > button,
+  .att-shift-actions button { flex: 1 1 auto; }
+  .att-shift-workspace > .att-shift-card { padding: var(--space-3); }
+  .att-shift-card fieldset { padding: var(--space-2); }
+  .att-season-shift-list .att-shift-check { gap: var(--space-2); }
+}

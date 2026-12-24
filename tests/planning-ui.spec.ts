@@ -460,6 +460,17 @@ for(const leader of ['mentor','project lead'] as const)test(`Planning Metrics fo
  await page.goto('/#planning');await page.getByRole('link',{name:'Planning Metrics',exact:true}).click();
  const totals=page.getByRole('region',{name:'Season totals'});
  await expect(totals.locator('dd')).toHaveText(['2','1','1','1','0','1']);
+ const reviewLink=totals.getByRole('link',{name:'Review cards needing attention'});
+ expect((await reviewLink.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ await reviewLink.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');
+ await expect(reviewLink).toBeFocused();await expect(reviewLink).toHaveCSS('outline-style','solid');
+ for(const width of [320,390,768,1440]){
+  await page.setViewportSize({width,height:900});
+  const tiles=totals.locator('.planning-counts>div');
+  expect(await tiles.evaluateAll(items=>items.every(tile=>tile.scrollWidth<=tile.clientWidth))).toBe(true);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ }
+ await page.setViewportSize({width:390,height:900});
  await expect(page.getByRole('link',{name:'Archived test board',exact:true})).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('link',{name:'Intake',exact:true}).click();await expect(page.getByRole('heading',{name:'Intake',exact:true})).toBeVisible();expect(calls).toHaveLength(0);

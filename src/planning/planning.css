@@ -320,9 +320,34 @@
 .planning-queue-count{font-size:.9rem;color:var(--suite-muted)}
 .planning-queue-link{display:inline-flex;align-items:center;min-height:40px;font-weight:600}
 
-/* Metrics are aggregates; keep labels readable in compact board cards. */
-.planning-dashboard[aria-label="Planning metrics summary"]{grid-template-columns:minmax(0,1fr)}
-.planning-dashboard[aria-label="Planning metrics summary"] .planning-counts{grid-template-columns:repeat(3,minmax(0,1fr));gap:.55rem}
-.planning-dashboard[aria-label="Planning metrics summary"] .planning-counts dt{display:block;min-height:auto;overflow-wrap:anywhere}
-.planning-dashboard[aria-label="Planning metrics summary"] h3{overflow-wrap:anywhere}
-@media(min-width:850px){.planning-dashboard[aria-label="Planning metrics summary"]>section:first-child .planning-counts{grid-template-columns:repeat(6,minmax(0,1fr))}}
+/* Metrics: the same labeled, responsive tiles at season and board level. */
+.planning-metrics{grid-template-columns:minmax(0,1fr);gap:var(--space-5)}
+.planning-metrics .planning-card,.planning-metrics .planning-dashboard-boards{min-width:0}
+.planning-metrics .planning-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:var(--space-4)}
+.planning-metrics .planning-counts{grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:var(--space-2);margin:var(--space-4) 0 0}
+.planning-metrics .planning-counts>div{min-width:0;padding:var(--space-3);border:1px solid var(--suite-border);border-radius:var(--radius-card);background:var(--suite-secondary);display:grid;align-content:start;gap:var(--space-1)}
+.planning-metrics .planning-counts dt{display:block;min-height:0;color:var(--suite-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+.planning-metrics .planning-counts dd{margin:0;font-size:26px;line-height:1.25}
+.planning-metrics .planning-counts>[data-metric=active]{background:var(--suite-info-bg)}
+.planning-metrics .planning-counts>[data-metric=blocked],.planning-metrics .planning-counts>[data-metric=undated]{background:var(--suite-warning-bg)}
+.planning-metrics .planning-counts>[data-metric=overdue]{background:var(--suite-danger-bg)}
+.planning-metrics .planning-counts>[data-metric=done]{background:var(--suite-success-bg)}
+.planning-metrics h3{overflow-wrap:anywhere;margin-bottom:0}
+.planning-metrics h3 a,.planning-metrics a.planning-card-link{display:inline-flex;align-items:center;min-height:44px;color:var(--suite-primary)}
+.planning-metrics a:hover{text-decoration:underline;text-underline-offset:3px}
+.planning-metrics>section:first-child>p{max-width:75ch;line-height:1.6;color:var(--suite-muted)}
+
+/* Frequently used board controls share the suite touch target without expanding timeline bars. */
+.planning .planning-context-actions>summary{min-height:44px;min-width:44px}
+.planning .planning-toolbar [role=group]{flex-wrap:wrap}
+.planning .planning-toolbar [role=group]>button,.planning .planning-board-heading>button,.planning button.planning-filter-reset{min-height:44px}
+.planning .planning-board-heading>h2{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ .planning-metrics .planning-card{padding:var(--space-4)}
+ .planning-metrics .planning-counts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .planning-metrics .planning-counts>div{padding:var(--space-2)}
+ .planning-metrics .planning-counts dd{font-size:24px}
+ .planning .planning-board-heading>[role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-1);min-width:0}
+ .planning .planning-board-heading>[role=group]>button:last-child:nth-child(odd){grid-column:1/-1}
+ .planning .planning-board-heading>button{flex:1 1 auto}
+}
