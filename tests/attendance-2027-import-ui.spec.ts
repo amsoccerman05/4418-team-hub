@@ -2,6 +2,7 @@ import {expect,test} from '@playwright/test';
 test('setup previews and adds meetings without loading the attendance roster',async ({page})=>{
   const actor='00000000-0000-0000-0000-000000000001';
   const calls:boolean[]=[];
+  const kickoffCalls:boolean[]=[];
   const otherPaths:string[]=[];
   const session={access_token:'test-token',refresh_token:'test-refresh',expires_at:4000000000,token_type:'bearer',user:{id:actor,email:'mentor@test.invalid',aud:'authenticated',app_metadata:{},user_metadata:{}}};
   const fixture=[
@@ -16,6 +17,11 @@ test('setup previews and adds meetings without loading the attendance roster',as
       const apply=route.request().postDataJSON().apply_changes;
       calls.push(apply);
       return route.fulfill({json:fixture.map(row=>({...row,state:apply?'created':'new'}))});
+    }
+    if(path==='team_attendance_setup_2027_kickoff'){
+      const apply=route.request().postDataJSON().apply_changes;
+      kickoffCalls.push(apply);
+      return route.fulfill({json:[{...fixture[0],date:'2027-01-09',title:'Team kickoff',state:apply?'created':'new'}]});
     }
     if(path==='profiles'){
       expect(url.searchParams.get('id')).toBe('eq.'+actor);
@@ -36,5 +42,10 @@ test('setup previews and adds meetings without loading the attendance roster',as
   await add.click();
   await expect(page.getByRole('status')).toContainText('2 meetings added');
   expect(calls.filter(Boolean)).toEqual([true]);
+  expect(kickoffCalls).toEqual([]);
+  await page.getByRole('button',{name:'Preview required kickoff'}).click();
+  await page.getByRole('button',{name:'Add required kickoff'}).click();
+  await expect(page.getByText('Required kickoff is in Attendance.')).toBeVisible();
+  expect(kickoffCalls).toEqual([false,true]);
   expect(otherPaths).toEqual([]);
 });

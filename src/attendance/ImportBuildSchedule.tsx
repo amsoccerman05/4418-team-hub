@@ -49,6 +49,40 @@ export function ImportBuildSchedule() {
       </>}
       {conflicts>0&&<p role="alert">Resolve the flagged dates in Attendance before adding the schedule.</p>}
     </>}
+    <RequiredKickoffSetup />
     <a href="#attendance/calendar">Back to Attendance calendar</a>
+  </section>;
+}
+
+const callKickoff = (apply_changes: boolean) =>
+  rpc('team_attendance_setup_2027_kickoff', {apply_changes}) as Promise<Row[]>;
+
+function RequiredKickoffSetup() {
+  const [row, setRow] = useState<Row>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function run(apply: boolean) {
+    setBusy(true);
+    setError('');
+    setRow(undefined);
+    try {
+      const [result] = await callKickoff(apply);
+      if (!result) throw new Error('Missing kickoff result');
+      setRow(result);
+    } catch {
+      setError('Could not confirm kickoff. Preview it again before retrying.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section aria-label="Required Team kickoff">
+    <h2>Required Team kickoff</h2>
+    <p>Saturday, Jan. 9, 9:00 a.m.–4:00 p.m. Mountain. Required for all active students, regardless of weekly shift selections. Sunday’s optional meeting is unchanged.</p>
+    <button type="button" disabled={busy} onClick={() => void run(false)}>Preview required kickoff</button>
+    {busy && <p role="status">Checking kickoff…</p>}
+    {error && <p role="alert">{error}</p>}
+    {row?.state === 'new' && <p><button type="button" disabled={busy} onClick={() => void run(true)}>Add required kickoff</button></p>}
+    {row?.state === 'conflict' && <p role="alert">Another meeting overlaps kickoff or kickoff is too close to start. No change was made.</p>}
+    {(row?.state === 'created' || row?.state === 'existing') && <p role="status">Required kickoff is in Attendance.</p>}
   </section>;
 }
