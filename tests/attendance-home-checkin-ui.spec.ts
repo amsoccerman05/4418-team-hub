@@ -56,6 +56,15 @@ for(const width of [390,1440])test(`home opens correct guarded check-in and refl
  expect(s.ownReads[0]).toContain(`student_id=eq.${uid}`);await link.click();const d=dialog(page);
  await expect(d.getByRole('heading',{name:s.m.title,exact:true})).toBeVisible();await expect(d.getByText('Different meeting')).toHaveCount(0);
  await expect(d.getByLabel('6-digit meeting code')).toBeVisible();expect(s.writes).toEqual([]);
+ const checkIn=d.getByRole('button',{name:'Check in',exact:true});
+ expect((await checkIn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+ if(width===390){
+  const form=d.locator('form.att-inline');
+  expect((await checkIn.boundingBox())!.width).toBeGreaterThanOrEqual((await form.boundingBox())!.width-1);
+  await page.setViewportSize({width:320,height:900});
+  expect(await d.evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
+  await page.setViewportSize({width,height:900});
+ }
  await d.getByRole('button',{name:'Check in',exact:true}).click();expect(s.writes).toEqual([]);
  await d.getByLabel('6-digit meeting code').fill('000000');await d.getByRole('button',{name:'Check in',exact:true}).click();await expect(d.getByRole('alert')).toContainText('Invalid meeting code');
  s.delay=200;await d.getByLabel('6-digit meeting code').fill('123456');await d.locator('form.att-inline').evaluate((f:HTMLFormElement)=>{f.requestSubmit();f.requestSubmit();});

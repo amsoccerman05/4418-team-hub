@@ -2271,6 +2271,14 @@ for (const [role, width] of [["mentor", 1200], ["admin_lead", 390]] as const) {
     await expect(chart).toContainText("50%");
     await expect(chart).toContainText("1 of 2");
     await expect(chart).toContainText("Team meetings (excludes outreach)");
+    const breakdown=page.getByRole("group",{name:"Breakdown"});
+    expect((await breakdown.getByRole("button",{name:"Overview",exact:true}).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    if(width===390){
+      await page.setViewportSize({width:320,height:860});
+      expect(await page.evaluate(()=> document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await page.locator(".att-data-metrics > .att-panel").evaluateAll(items=>items.every(tile=>tile.scrollWidth<=tile.clientWidth))).toBe(true);
+      await page.setViewportSize({width,height:860});
+    }
     const timing = page.getByRole("region", { name: "Arrival and departure timing" });
     await expect(timing.getByText("1 late", { exact: true })).toBeVisible();
     await expect(timing.getByText("1 early", { exact: true })).toBeVisible();

@@ -796,3 +796,71 @@
 .att-workspace .att-tabs a:hover { background: var(--suite-secondary); }
 .att-workspace .att-tabs a[aria-current]:hover { background: var(--suite-info-bg); }
 .att-workspace .att-tabs a[aria-current] { box-shadow: inset 0 -2px 0 var(--suite-primary); }
+
+/* The attendance action and its confirmation remain easy to reach on a phone. */
+.att-student-meeting .att-presence {
+  background: var(--suite-secondary);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  margin-block: var(--space-4);
+}
+.att-presence > form.att-inline {
+  gap: var(--space-3);
+  margin-block: var(--space-4) 0;
+}
+.att-presence > form.att-inline > label { flex: 0 1 220px; min-width: 0; }
+.att-presence > form.att-inline > label[hidden] { display: none; }
+.att-presence > form.att-inline input { width: 100%; font-variant-numeric: tabular-nums; }
+.att-presence > form.att-inline > button, .att-presence .att-checkout,
+.att-checkout-confirm button, .att-dialog > .att-toolbar > button { min-height: 44px; }
+.att-checkout-control { margin-top: var(--space-3); }
+.att-checkout-confirm {
+  padding: var(--space-3);
+  margin-top: var(--space-3);
+  border-color: var(--suite-border);
+  background: var(--suite-surface);
+  border-radius: var(--radius-card);
+}
+.att-checkout-confirm .att-inline { margin: 0; gap: var(--space-2); }
+.att-checkout-confirm p:last-child { margin-bottom: 0; }
+.att-student-meeting :is(input, button):focus-visible { outline-offset: 2px; }
+
+/* Attendance dashboard: one readable metric pattern; color never replaces the label. */
+.att-data-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+.att-data-metrics > .att-panel {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--suite-border);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.att-data-metrics > .att-panel:first-child { border-top: 3px solid var(--suite-primary); }
+.att-data-metrics dt { font-size: 12px; font-weight: 650; line-height: 1.4; color: var(--suite-muted); }
+.att-data-metrics dd { font-size: 28px; line-height: 1.25; color: var(--suite-ink); }
+.att-data-metrics small { display: block; font-size: 12px; line-height: 1.5; }
+.att-data-filters, .att-data-toggle, .att-data-chart-grid { gap: var(--space-3); }
+.att-data-filters > label { min-width: 0; }
+.att-data-toggle[role=group] button { min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
+.att-data-chart-grid > * { border-radius: var(--radius-card); padding: var(--space-4); }
+.att-data-time-card { min-width: 0; padding: var(--space-3); border-radius: var(--radius-card); overflow-wrap: anywhere; }
+@media(max-width:600px) {
+  .att-student-meeting .att-presence { padding: var(--space-3); }
+  .att-presence > form.att-inline > label, .att-presence > form.att-inline > button { flex: 1 1 100%; }
+  .att-student-meeting .att-presence > form.att-inline input { max-width: none; }
+  .att-presence .att-checkout, .att-checkout-confirm button { width: 100%; }
+  .att-data-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); }
+  .att-data-filters > label:last-child { grid-column: 1/-1; }
+  .att-data-filters > label > input { max-width: 100%; }
+  .att-data-toggle[role=group] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); }
+  .att-data-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); }
+  .att-data-metrics > .att-panel { padding: var(--space-3); }
+  .att-data-metrics dd { font-size: 24px; }
+  .att-data-chart-grid > * { padding: var(--space-3); }
+}
+@media(max-width:360px) {
+  .att-data-filters, .att-data-timing-cards { grid-template-columns: minmax(0,1fr); }
+}

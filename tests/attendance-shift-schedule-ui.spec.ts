@@ -93,6 +93,10 @@ test("student submits a private part-time proposal on a phone and can withdraw t
   await expect(summary).toContainText("7h of 10h");
   await expect(summary).toContainText("Pick at least 1 more weekday.");
   await expect(submit).toBeDisabled();
+  expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.setViewportSize({width:320,height:850});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.setViewportSize({width:390,height:850});
   await page.getByLabel("Participation commitment").selectOption("full_time");
   await expect(summary).toContainText("7h of 16h");
   await expect(summary).toContainText("Pick at least 3 more weekdays.");
