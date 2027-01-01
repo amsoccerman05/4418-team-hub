@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seasonPlan } from "../src/attendance/season-shift-plan";
+import { minimumSeasonDays, seasonPlan } from "../src/attendance/season-shift-plan";
 
 const meeting = (id: string, starts_at: string, ends_at: string) => ({id,title:id,starts_at,ends_at});
 const sessions = [
@@ -43,4 +43,12 @@ test("weekday guidance accounts for shorter meetings and counts split sessions a
   expect(seasonPlan("2027-01-11",offered,new Set(["fri"]),"part_time").needed).toBe(1);
   expect(seasonPlan("2027-01-11",offered,new Set(["split1","split2"]),"part_time").needed).toBe(0);
   expect(seasonPlan("2027-01-11",offered,new Set(),"full_time").needed).toBeNull();
+});
+
+
+test("minimum suggestion preserves chosen weekdays and prefers a smaller adequate total", () => {
+  const extraLong = meeting("fri", "2027-01-16T00:30:00Z", "2027-01-16T05:30:00Z");
+  expect(minimumSeasonDays("2027-01-11",[...sessions,extraLong],new Set(),"part_time")).toEqual([1]);
+  expect(minimumSeasonDays("2027-01-11",[...sessions,extraLong],new Set([4]),"full_time")).toEqual([1,2,4]);
+  expect(minimumSeasonDays("2027-01-11",sessions.filter(s=>s.id!=="sat"),new Set(),"part_time")).toBeNull();
 });
