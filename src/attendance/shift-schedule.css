@@ -112,3 +112,33 @@
   .att-shift-card fieldset { padding: var(--space-2); }
   .att-season-shift-list .att-shift-check { gap: var(--space-2); }
 }
+
+/* The student declares a commitment once, then taps one card per regular weekday. */
+.att-shift-card .att-shift-choice-fieldset { padding: 0; border: 0; }
+.att-shift-commitment-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); margin-top: var(--space-2); }
+.att-shift-card .att-shift-choice { display:flex; flex-direction:row; align-items:center; gap:var(--space-2); min-height:64px; padding:var(--space-3); min-width:0; border:1px solid var(--suite-input-border); border-radius:var(--radius-card); background:var(--suite-surface); cursor:pointer; }
+.att-shift-choice:has(input:checked) { background:var(--suite-info-bg); border-color:var(--suite-primary); }
+.att-shift-choice:has(input:focus-visible) { outline:3px solid var(--suite-primary); outline-offset:2px; }
+.att-shift-card .att-shift-choice input { width:18px; min-height:18px; height:18px; margin:0; flex:none; accent-color:var(--suite-primary); }
+.att-shift-choice strong,.att-shift-choice small { display:block; }
+.att-shift-choice small { color:var(--suite-muted); overflow-wrap:anywhere; }
+.att-shift-effective-date { display:flex; flex-wrap:wrap; align-items:flex-end; gap:var(--space-3); margin:var(--space-3) 0; }
+.att-shift-effective-date label { flex:1 1 210px; max-width:360px; }
+.att-shift-effective-date p { flex:1 1 200px; margin:0; }
+.att-shift-quick-actions { margin-top:var(--space-2); }
+.att-shift-quick-actions button { margin-top:0; }
+.att-shift-submit-row { border-top:1px solid var(--suite-border); padding-top:var(--space-3); display:flex; gap:var(--space-3); align-items:center; flex-wrap:wrap; }
+.att-shift-submit-row p { margin:0; }
+.att-shift-day-cards .att-shift-check { border-color:var(--suite-input-border); }
+.att-shift-day-cards .att-season-shift-session small { overflow-wrap:anywhere; }
+@media(max-width:550px) {
+  .att-shift-effective-date label { max-width:none; }
+  .att-shift-choice { padding:var(--space-2); }
+  .att-shift-choice small { font-size:12px; }
+  .att-shift-submit-row button { width:100%; }
+}
+@media(min-width:900px) {
+  .att-shift-day-cards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .att-shift-day-cards > li:last-child:has(input:disabled) { grid-column:1 / -1; }
+  .att-shift-day-cards .att-shift-check { height:100%; box-sizing:border-box; }
+}

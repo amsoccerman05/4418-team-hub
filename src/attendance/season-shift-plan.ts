@@ -31,11 +31,33 @@ export function seasonPlan(week: string, sessions: SeasonSession[], weekdaySelec
 }
 
 // Credit elapsed time once if two sessions overlap. Meetings are sorted by start.
-function elapsedMinutes(selected: {start: number; end: number}[]) {
+export function elapsedMinutes(selected: {start: number; end: number}[]) {
   let total = 0, latestEnd = -Infinity;
   for (const m of selected) {
     total += Math.max(0, m.end - Math.max(m.start, latestEnd));
     latestEnd = Math.max(latestEnd, m.end);
   }
   return Math.floor(total / 60_000);
+}
+
+// Choose only whole weekdays, with Saturday already included. Preserve the
+// student's own choices; among adequate additions, use the fewest days and
+// then the least extra time. Deterministic ties prefer the earlier weekday.
+export function minimumSeasonDays(week: string, sessions: SeasonSession[], chosenDays: ReadonlySet<number>, commitment: Commitment): number[] | null {
+  const initial = seasonPlan(week, sessions, new Set(sessions.filter(m => chosenDays.has(meetingDay(m.starts_at))).map(m => m.id)), commitment);
+  if (!initial.saturdayScheduled) return null;
+  const available = [...new Set(initial.meetings.filter(m => !m.saturday).map(m => meetingDay(m.start)))];
+  const selected = available.filter(day => chosenDays.has(day));
+  const remaining = available.filter(day => !chosenDays.has(day));
+  let best: { days: number[]; added: number; minutes: number } | undefined;
+  for (let mask = 0; mask < 2 ** remaining.length; mask++) {
+    const extra = remaining.filter((_, i) => mask & (1 << i));
+    const days = [...selected, ...extra].sort((a,b) => a-b);
+    const minutes = elapsedMinutes(initial.meetings.filter(m => m.saturday || days.includes(meetingDay(m.start))));
+    if (minutes < initial.target) continue;
+    if (!best || extra.length < best.added || (extra.length === best.added && minutes < best.minutes)) {
+      best = { days, added: extra.length, minutes };
+    }
+  }
+  return best?.days ?? null;
 }
