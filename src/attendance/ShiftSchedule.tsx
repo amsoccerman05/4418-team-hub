@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { rpc, supabase, type Data, type Profile } from "./service";
 import {
-  commitments, currentWeek, decisions, defaultShiftDrafts, effectiveDeclarations, inputTime, isRegularShiftDay, manualShiftGuidance, minutesLabel, weekdayGuidance, mountainDate, kickoffShiftWeek, shiftStartDate,
+  commitments, currentWeek, decisions, defaultShiftDrafts, effectiveDeclarations, inputTime, isRegularShiftDay, manualShiftGuidance, minimumManualDays, minutesLabel, weekdayGuidance, mountainDate, kickoffShiftWeek, shiftStartDate,
   parseShifts, plannedMinutes, shiftLabel, statuses, weekDays, weekIsValid, weekLabel,
   type Commitment, type Decision, type Declaration, type ShiftDraft, type ShiftStatus,
 } from "./shift-schedule-model";
@@ -80,7 +80,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [commitment, setCommitment] = useState<Commitment | "">("");
-  const [week, setWeek] = useState(() => beforeFirstRegularWeek ? kickoffShiftWeek : "");
+  const [week, setWeek] = useState(() => firstPlanWeek);
   const [setupWeek, setSetupWeek] = useState("");
   const [days, setDays] = useState<ShiftDraft[]>(defaultShiftDrafts);
   const [sessions, setSessions] = useState<SeasonSession[]>([]);
@@ -96,7 +96,8 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
   const { shifts, error: shiftError } = parseShifts(days);
   const manual = commitment ? manualShiftGuidance(days, commitment) : null;
   const manualReady = !!manual && !manual.error && manual.needed === 0;
-  const validDateChoice = !week || weekIsValid(week, earliestWeek);
+  const manualMinimum = commitment ? minimumManualDays(days, commitment) : null;
+  const validDateChoice = weekIsValid(week, earliestWeek);
   const chosenWeek = team ? setupWeek : week;
   const scheduleWeek = weekIsValid(chosenWeek, earliestWeek) ? chosenWeek : earliestWeek;
   const sessionKey = `${scheduleWeek}:${view}:${generation}`;
@@ -166,11 +167,12 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
     setDays(d => d.map((day, i) => i === index ? { ...day, ...patch } : day));
   function copyFrom(row: Declaration) {
     setCommitment(row.commitment);
-    setWeek(row.effective_week >= firstPlanWeek ? row.effective_week : beforeFirstRegularWeek ? kickoffShiftWeek : "");
+    setWeek(row.effective_week >= firstPlanWeek ? row.effective_week : firstPlanWeek);
     setDays(defaultShiftDrafts().map((day, i) => {
       if (!isRegularShiftDay(i + 1)) return day;
       const s = row.shifts.find(s => s.day === i + 1);
-      return s ? { checked: true, start: inputTime(s.start), end: inputTime(s.end) } : day;
+      const checked = row.season_weekdays ? row.season_weekdays.includes(i+1) : !!s;
+      return { ...day, checked: i === 5 || checked, ...(s ? {start: inputTime(s.start), end: inputTime(s.end)} : {}) };
     }));
     setError(""); setDone("Copied to the form. Review it before submitting.");
   }
@@ -252,10 +254,10 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
   return <div className="att-shift-workspace">
     <div className="att-dashboard-heading">
       <div><h2><CalendarCheck2 size={21} aria-hidden="true"/> Shift schedule</h2>
-        <p>Declare your commitment and set the days and times you plan to attend.</p></div>
+        <p>Choose your regular attendance days for the season.</p></div>
       <button type="button" className="att-secondary" disabled={!current || busy} onClick={refresh}>Refresh schedules</button>
     </div>
-    <p className="att-muted att-shift-explainer">Schedules are private to the student and attendance leadership. Your approved schedule repeats at regular build and competition-season meetings. Actual competitions are scheduled separately. The PM, PTM, or a mentor can approve someone else’s schedule.</p>
+    <p className="att-muted att-shift-explainer">Your approved days repeat at regular build- and competition-season meetings. Competitions are separate. Your schedule is private to you and attendance leadership; the PM, PTM or a mentor can review it.</p>
     {canSubmit && profile.role === "admin_lead" && <p className="att-muted">Admin Leads also need to submit their own schedule.</p>}
     {canSubmit && (canReview || canManage) && <div className="att-shift-actions" role="group" aria-label="Schedule view">
       <button className={team ? "att-secondary" : ""} aria-pressed={!team} disabled={busy} onClick={() => changeView("mine")}>My schedule</button>
@@ -289,7 +291,6 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
       {teamRows.length > limit && <button className="att-secondary" onClick={() => setLimit(n => n + 15)}>Show more</button>}
       </>}
     </> : canSubmit && <>
-      <WeeklyShiftHours data={data}/>
       {effective.current && <section className="att-panel att-shift-card">
         <h3>Current approved schedule · {commitments[effective.current.commitment]}</h3><ScheduleDetails row={effective.current}/>
       </section>}
@@ -306,29 +307,45 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
         </details>
       </section> : <form className="att-panel att-shift-card" onSubmit={submit}>
         <h3>Submit a schedule</h3>
+        <p className="att-muted">Choose your commitment and days, then submit. You only need to resubmit when your recurring schedule changes.</p>
         {beforeFirstRegularWeek && week === kickoffShiftWeek && <p className="att-muted">
           Your schedule starts Saturday, Jan. 9 at kickoff. Pick your recurring weekdays from the first regular week, Jan. 11.
         </p>}
-        <div className="att-grid att-shift-setup">
-          <label>Participation commitment<select required value={commitment} onChange={e => setCommitment(e.target.value as Commitment | "")}>
-            <option value="">Choose one</option><option value="full_time">Full-time (16 hours)</option><option value="part_time">Part-time (10 hours)</option>
-          </select></label>
-          <label>First week (choose a Monday)<input type="date" required min={earliestWeek} value={week} onChange={e => setWeek(e.target.value)}/></label>
+        <fieldset className="att-shift-choice-fieldset">
+          <legend>1. Participation commitment</legend>
+          <div className="att-shift-commitment-choices">
+            {(["part_time", "full_time"] as const).map(level => <label className="att-shift-choice" key={level}>
+              <input type="radio" name="commitment" required checked={commitment === level} disabled={busy} value={level} onChange={() => setCommitment(level)}/>
+              <span><strong>{commitments[level]}</strong><small>{level === "part_time" ? 10 : 16} hours per week</small></span>
+            </label>)}
+          </div>
+        </fieldset>
+        <div className="att-shift-effective-date">
+          <label>First week (choose a Monday)<input type="date" required min={earliestWeek} value={week} disabled={busy} onChange={e => setWeek(e.target.value)}/></label>
+          <p className="att-muted">Change this date only if your schedule will start later.</p>
         </div>
         {!validDateChoice ? <p className="att-muted">Pick a Monday for the week you’re planning.</p> :
           sessionLoadKey !== sessionKey ? <p role="status">Loading eligible meetings…</p> :
           sessionError ? <p className="att-error">Couldn’t load seasonal meetings. Refresh before choosing a plan.</p> :
           offeredSessions.length ? (commitment ? <SeasonShiftWeek key={sessionKey} week={scheduleWeek} sessions={offeredSessions}
-            commitment={commitment} busy={busy} onPlan={ids=>void saveSeasonPlan(ids)}/> :
-            <p className="att-muted">Choose full-time or part-time to plan this week.</p>) : <>
+            commitment={commitment} busy={busy} selectedDays={days.flatMap((day,i)=>day.checked && i!==5 ? [i+1] : [])}
+            onDays={selected=>setDays(old=>old.map((day,i)=>({...day,checked:i===5 || selected.includes(i+1)})))}
+            onPlan={ids=>void saveSeasonPlan(ids)}/> :
+            <p className="att-muted">Choose full-time or part-time to plan this week.</p>) : !commitment ? <p className="att-muted">Choose full-time or part-time to see the schedule.</p> : <>
         <p className="att-muted">No plan-managed meetings yet. A manual schedule below will not change Attendance.</p>
-        <fieldset><legend>Weekly shifts (Mountain Time)</legend>
-          <p className="att-muted">Saturday is included. Pick the weekdays you’ll attend. Meeting hours fill in automatically; adjust them if you’ll be there for only part of a meeting.</p>
+        <fieldset><legend>2. Weekly shifts (Mountain Time)</legend>
+          <p className="att-muted">Saturday is included. Pick the weekdays you’ll attend. Default hours fill in automatically; adjust them only if needed.</p>
+          <div className="att-shift-actions att-shift-quick-actions">
+            <button type="button" className="att-secondary" disabled={busy || !manualMinimum?.length}
+              onClick={()=>manualMinimum && setDays(old=>old.map((day,i)=>({...day,checked:day.checked || manualMinimum.includes(i)})))}>Pick minimum days</button>
+            <button type="button" className="att-secondary" disabled={busy || !days.some((d,i)=>i!==5 && d.checked)}
+              onClick={()=>setDays(old=>old.map((day,i)=>({...day,checked:i===5})))}>Clear weekdays</button>
+          </div>
           {days.map((day, i) => isRegularShiftDay(i + 1) && <div className="att-shift-day" key={weekDays[i]}>
-            <label className="att-shift-check"><input type="checkbox" checked={day.checked} disabled={i === 5} onChange={e => changeDay(i,{ checked: e.target.checked })}/>{weekDays[i]}</label>
+            <label className="att-shift-check"><input type="checkbox" checked={day.checked} disabled={busy || i === 5} onChange={e => changeDay(i,{ checked: e.target.checked })}/>{weekDays[i]}</label>
             {day.checked && <>
-              <label><span>{weekDays[i]} start</span><input type="time" required value={day.start} onChange={e => changeDay(i,{ start: e.target.value })}/></label>
-              <label><span>{weekDays[i]} end</span><input type="time" required value={day.end} onChange={e => changeDay(i,{ end: e.target.value })}/></label>
+              <label><span>{weekDays[i]} start</span><input type="time" required disabled={busy} value={day.start} onChange={e => changeDay(i,{ start: e.target.value })}/></label>
+              <label><span>{weekDays[i]} end</span><input type="time" required disabled={busy} value={day.end} onChange={e => changeDay(i,{ end: e.target.value })}/></label>
             </>}
           </div>)}
         </fieldset>
@@ -340,6 +357,7 @@ export function ShiftSchedule({ profile, data, canSubmit, canManage }: {
           <button disabled={busy || !manualReady}>Submit for review</button>
         </div></>}
       </form>}
+      <WeeklyShiftHours data={data}/>
       {ownRows.some(row => row.status !== "pending") && <details className="att-panel att-shift-card">
         <summary>Previous declarations</summary>
         {ownRows.filter(r => r.status !== "pending").sort(recentFirst).map(row => <article key={row.id} className="att-record">
