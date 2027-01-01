@@ -864,3 +864,31 @@
 @media(max-width:360px) {
   .att-data-filters, .att-data-timing-cards { grid-template-columns: minmax(0,1fr); }
 }
+
+/* Mentor weekly availability. Use the existing Attendance palette and controls. */
+.att-coverage-week-nav,.att-coverage-card-title{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);flex-wrap:wrap}
+.att-coverage-week-nav p{margin:0}.att-coverage-week-nav strong{font-size:16px}
+.att-coverage-nav-buttons{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.att-coverage-nav-buttons button:first-child,.att-coverage-nav-buttons button:last-child{padding:10px;min-width:44px}
+.att-coverage-inputs{display:grid;gap:var(--space-2)}
+.att-coverage-input{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--space-3);align-items:center;padding:var(--space-3) 0;border-bottom:1px solid var(--suite-border);overflow-wrap:anywhere}
+.att-coverage-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-1);min-width:0}
+.attendance-section .att-coverage-choices button{padding:8px 5px;min-width:0;white-space:normal;box-shadow:none;overflow-wrap:anywhere}
+.attendance-section .att-coverage-choices button[aria-pressed=true]{color:var(--suite-primary);border-color:var(--suite-primary);background:var(--suite-info-bg);box-shadow:inset 0 0 0 1px var(--suite-primary)}
+.attendance-section .att-coverage-choices button[data-availability=confirmed][aria-pressed=true]{color:var(--suite-success);border-color:var(--suite-success);background:var(--suite-success-bg);box-shadow:inset 0 0 0 1px var(--suite-success)}
+.attendance-section .att-coverage-choices button[data-availability=tentative][aria-pressed=true]{color:var(--suite-warning);border-color:var(--suite-warning);background:var(--suite-warning-bg);box-shadow:inset 0 0 0 1px var(--suite-warning)}
+.att-coverage-actions{margin-top:var(--space-4)}
+.att-coverage-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:var(--space-2);margin:var(--space-4) 0}
+.att-coverage-summary>div{display:grid;gap:var(--space-1);background:var(--suite-secondary);border:1px solid var(--suite-border);border-radius:var(--radius-card);padding:var(--space-3);min-width:0}
+.att-coverage-summary small{color:var(--suite-muted)}.att-coverage-summary strong{font-size:24px;font-variant-numeric:tabular-nums}
+.att-coverage-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:var(--space-3)}
+.att-coverage-card{border:1px solid var(--suite-border);border-radius:var(--radius-card);padding:var(--space-3);min-width:0;overflow-wrap:anywhere}
+.att-coverage-card-title{align-items:flex-start}.att-coverage-pill{font-size:12px;font-weight:600;border-radius:999px;padding:4px 8px;background:var(--suite-secondary);color:var(--suite-muted)}
+.att-coverage-pill.covered{background:var(--suite-success-bg);color:var(--suite-success)}.att-coverage-pill.uncovered{background:var(--suite-warning-bg);color:var(--suite-warning)}
+.att-coverage-names{list-style:none;padding:0;margin:var(--space-2) 0}.att-coverage-names li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-1);border-bottom:1px solid var(--suite-border);padding:7px 0}
+.att-coverage-card>p:last-child{margin-bottom:0}
+@media(max-width:760px){.att-coverage-input{grid-template-columns:minmax(0,1fr)}.att-coverage-choices{grid-template-columns:repeat(2,minmax(0,1fr))}.att-coverage-actions>button{flex:1 1 150px}.att-coverage-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.att-coverage-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
+.attendance-section .att-coverage-views button{padding:8px;min-width:0;white-space:normal;box-shadow:none}.attendance-section .att-coverage-views button[aria-pressed=true]{background:var(--suite-info-bg);border-color:var(--suite-primary);box-shadow:inset 0 0 0 1px var(--suite-primary)}
+.att-adult-coverage [hidden]{display:none!important}

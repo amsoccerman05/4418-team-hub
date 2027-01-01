@@ -96,6 +96,23 @@ export function manualShiftGuidance(rows: ShiftDraft[], commitment: Commitment) 
   };
 }
 
+// The manual fallback uses its editable day/time values; it does not invent
+// meetings or change Attendance. Preserve chosen days and Saturday.
+export function minimumManualDays(rows: ShiftDraft[], commitment: Commitment): number[] | null {
+  if (parseShifts(rows).error) return null;
+  const remaining = rows.flatMap((row,i) => !row.checked && isRegularShiftDay(i+1) && i!==5 ? [i] : []);
+  let best: { indices: number[]; minutes: number } | undefined;
+  for (let mask=0; mask<2**remaining.length; mask++) {
+    const indices=remaining.filter((_,i)=>mask & (1 << i));
+    const result=parseShifts(rows.map((row,i)=>({...row,checked:row.checked || indices.includes(i)})));
+    if(result.error) continue;
+    const minutes=plannedMinutes(result.shifts);
+    if(minutes < requiredMinutes[commitment]) continue;
+    if(!best || indices.length < best.indices.length || (indices.length===best.indices.length && minutes < best.minutes)) best={indices,minutes};
+  }
+  return best?.indices ?? null;
+}
+
 export function weekdayGuidance(needed: number | null) {
   if (needed === null) return "The available weekdays can’t reach your target.";
   if (!needed) return "You’ve reached your target.";
