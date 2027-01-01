@@ -2365,3 +2365,73 @@ test("a student can check in and out on a Not required makeup day", async ({page
   expect(data.attendance[0].review_status).toBe("not_required");
   expect(data.strikes).toHaveLength(0);
 });
+
+test('shift-managed meeting shows approved-shift roster and only permits title editing', async ({page}) => {
+  const {data,calls}=await mock(page,'lead',{configure:data=>{
+    Object.assign(data.meetings[0],{title:'Build season meeting',meeting_type:'other',requirement:'optional',status:'draft',check_in_open:false});
+    data.snapshots[0].required=false;
+    data.attendance[0].review_status='not_required';
+  }});
+  await page.route('**/rpc/team_attendance_season_plan_sessions',r=>r.fulfill({json:[{id:'m1',phase:'build'}]}));
+  await page.clock.setFixedTime(new Date('2026-09-10T16:00:00Z'));
+  await page.goto('/#attendance/calendar');
+  await page.getByRole('button',{name:/Build season meeting/}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByText('Shift-managed · Build season')).toBeVisible();
+  await expect(dialog.getByText(/No students are currently required/)).toBeVisible();
+  await dialog.getByRole('button',{name:'Edit meeting',exact:true}).click();
+  const form=dialog.getByRole('form',{name:'Edit meeting'});
+  await expect(form.getByLabel('Meeting type')).toBeDisabled();
+  await expect(form.getByLabel('Meeting start')).toBeDisabled();
+  await expect(form.getByLabel('Meeting end')).toBeDisabled();
+  await expect(form.getByRole('button',{name:'All active'})).toHaveCount(0);
+  await expect(form.getByRole('link',{name:'Manage shift schedules →'})).toHaveAttribute('href','#attendance/shift-schedule');
+  await form.getByLabel('Meeting title').fill('Updated build meeting');
+  await form.getByRole('button',{name:'Save meeting'}).click();
+  await expect(form).toHaveCount(0);
+  expect(calls.at(-1).p).not.toHaveProperty('required_student_ids');
+  expect(data.snapshots[0].required).toBe(false);
+});
+
+test('student on an optional day can see the meeting and check in', async ({page}) => {
+  const {data,calls}=await mock(page,'student',{configure:data=>{
+    Object.assign(data.meetings[0],{title:'Build season meeting',meeting_type:'other',requirement:'optional'});
+    data.snapshots[0].required=false;
+    data.attendance[0].review_status='not_required';
+  }});
+  await page.goto('/#attendance/calendar');
+  await page.getByRole('button',{name:/Build season meeting/}).click();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog.getByText('You are not required at this meeting')).toBeVisible();
+  await dialog.getByLabel('6-digit meeting code').fill('123456');
+  await dialog.getByRole('button',{name:'Check in',exact:true}).click();
+  await expect(dialog.getByRole('status')).toHaveText('Check-in recorded');
+  expect(calls).toContainEqual({meeting_id:'m1',code:'123456'});
+  expect(data.snapshots[0].required).toBe(false);
+  expect(data.attendance[0].review_status).toBe('not_required');
+});
+
+for (const scenario of [{name:'ordinary optional meeting',phase:null,editable:true},{name:'unverified meeting phase',phase:undefined,editable:false}]) {
+  test(`${scenario.name}: edits reflect verified schedule status`,async({page})=>{
+    await mock(page,'lead',{configure:data=>{
+      Object.assign(data.meetings[0],{title:'Optional build meeting',meeting_type:'other',requirement:'optional',status:'draft',check_in_open:false});
+      data.snapshots[0].required=false;
+      data.attendance[0].review_status='not_required';
+    }});
+    await page.route('**/rpc/team_attendance_season_plan_sessions',r=>r.fulfill(scenario.phase===undefined?{status:503,json:{message:'Synthetic service unavailable'}}:{json:[{id:'m1',phase:scenario.phase}]}));
+    await page.clock.setFixedTime(new Date('2026-09-10T16:00:00Z'));
+    await page.goto('/#attendance/calendar');
+    await page.getByRole('button',{name:/Optional build meeting/}).click();
+    const dialog=page.getByRole('dialog');
+    await dialog.getByRole('button',{name:'Edit meeting',exact:true}).click();
+    const form=dialog.getByRole('form',{name:'Edit meeting'});
+    if(scenario.editable){
+      await expect(form.getByRole('button',{name:'All active'})).toBeEnabled();
+      await expect(form.getByLabel('Meeting start')).toBeEnabled();
+    }else{
+      await expect(form.getByText(/Shift management status unavailable/)).toBeVisible();
+      await expect(form.getByLabel('Meeting start')).toBeDisabled();
+      await expect(form.getByRole('button',{name:'All active'})).toHaveCount(0);
+    }
+  });
+}
