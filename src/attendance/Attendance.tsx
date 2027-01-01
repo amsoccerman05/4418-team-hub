@@ -5,7 +5,7 @@ import { AttendanceDataDashboard } from "./AttendanceDataDashboard";
 import { canSeeAttendanceData } from "./dataDashboard";
 import { ShiftSchedule } from "./ShiftSchedule";
 import { AdultCoverage } from "./AdultCoverage";
-import { maySubmitShifts, mayManageShiftMeetings } from "./shift-schedule-model";
+import { maySubmitShifts, mayManageShiftMeetings, currentWeek, mountainDate } from "./shift-schedule-model";
 import { PolicyHelp, LeadershipDashboard, MemberAttendance, StrikeWorkspace } from "./PolicyDashboard";
 import {
   useEffect,
@@ -446,7 +446,25 @@ function Management({data,run,selected,selfId,busy}:{data:Data;run:Run;selected:
  const [code,setCode]=useState<{meetingId:string;code:string;expires:string}|null>(null);
  const [history,setHistory]=useState<History[]|null>(null),[rosterFilter,setRosterFilter]=useState('all'),[now,setNow]=useState(Date.now());
  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
- const m=data.meetings.find(m=>m.id===selected);if(!m)return null;
+ const m=data.meetings.find(m=>m.id===selected);
+ // A season phase is separate from the optional audience. Never turn a
+ // recurring shift-managed meeting into a hand-picked roster.
+ const eligibleForPhase=!!m&&!!data.policy?.can_manage_meetings&&m.meeting_type==='other'&&m.requirement==='optional'&&m.status!=='finalized'&&Date.parse(m.starts_at)>now&&new Date(mountainDate(new Date(m.starts_at))+'T00:00:00Z').getUTCDay()!==0;
+ const phaseKey=eligibleForPhase&&m?m.id+'|'+m.starts_at:'';
+ const [phaseResult,setPhaseResult]=useState<{key:string;phase:'build'|'competition'|null|'unknown'}|null>(null);
+ useEffect(()=>{
+  if(!phaseKey||!m)return;
+  let active=true;
+  const id=m.id,week=currentWeek(new Date(m.starts_at));
+  void rpc('team_attendance_season_plan_sessions',{week}).then(result=>{
+   const session=Array.isArray(result)?result.find(x=>x.id===id):undefined;
+   const phase=session&&(session.phase==='build'||session.phase==='competition'||session.phase===null)?session.phase:'unknown';
+   if(active)setPhaseResult({key:phaseKey,phase});
+  }).catch(()=>{if(active)setPhaseResult({key:phaseKey,phase:'unknown'});});
+  return()=>{active=false;};
+ },[phaseKey]);
+ const phase=phaseKey?(phaseResult?.key===phaseKey?phaseResult.phase:'loading'):null;
+ if(!m)return null;
  const records=data.attendance.filter(a=>a.meeting_id===m.id);
  const required=new Set(data.snapshots.filter(s=>s.meeting_id===m.id&&s.required).map(s=>s.student_id));
  const here=(a:Attendance)=>['present','late'].includes(a.physical_status)&&!a.left_at;
@@ -468,7 +486,9 @@ function Management({data,run,selected,selfId,busy}:{data:Data;run:Run;selected:
  const visible=records.filter(a=>rosterFilter==='all'||(rosterFilter==='here'?here(a):rosterFilter==='out'?!!a.left_at:rosterFilter==='pending'?missing(a):rosterFilter==='notice'?!!a.notice_at:rosterFilter==='attention'?attention(a):rosterFilter==='excused'?a.review_status==='excused':a.physical_status===rosterFilter));
  return <>
   <div className="att-panel att-meeting-overview"><MeetingHeader meeting={m} now={now}/>
-   <p className="att-roster-counts">{required.size} expected · {records.filter(a=>ended?['present','late','left_early'].includes(a.physical_status):here(a)).length} {ended?'attended':'here'} · {records.filter(a=>!!a.left_at).length} checked out · {records.filter(missing).length} {complete?'absent':'not checked in'} · {records.filter(a=>a.review_status==='excused').length} excused</p>
+   <p className="att-roster-counts">{required.size} {phase==='build'||phase==='competition'?'required':'expected'} · {records.filter(a=>ended?['present','late','left_early'].includes(a.physical_status):here(a)).length} {ended?'attended':'here'} · {records.filter(a=>!!a.left_at).length} checked out · {records.filter(missing).length} {complete?'absent':'not checked in'} · {records.filter(a=>a.review_status==='excused').length} excused</p>
+   {(phase==='build'||phase==='competition')&&<div className="att-attention"><strong>Shift-managed · {phase==='build'?'Build':'Competition'} season</strong><p>Required participants are assigned from approved student shift schedules. {records.length} on the check-in roster. {required.size===0?'No students are currently required for this date. ':''}Students with an off day may still attend and check in. <a href="#attendance/shift-schedule">Manage shift schedules →</a></p></div>}
+   {phase==='unknown'&&<p className="att-muted">Shift management status could not be verified. Only the title can be edited safely.</p>}
    <div className="att-toolbar">
     {data.policy?.can_manage_meetings&&!editing&&!complete&&now<Date.parse(m.starts_at)&&<button className="att-secondary" onClick={()=>setEditing(true)}>Edit meeting</button>}
     {data.policy?.can_manage_meetings&&canOpen&&!open&&m.status!=='closed'&&<button onClick={openCode}>Open check-in</button>}
@@ -476,7 +496,7 @@ function Management({data,run,selected,selfId,busy}:{data:Data;run:Run;selected:
     {!complete&&ended&&<button className="att-secondary" onClick={()=>{setRosterFilter(needs.length?'attention':'all');document.getElementById('live-roster-heading')?.scrollIntoView({block:'nearest'});}}>Review attendance</button>}
     {data.policy?.can_manage_meetings&&m.status==='closed'&&ended&&<button onClick={finalize}>Complete attendance</button>}
    </div>
-   {editing&&data.policy?.can_manage_meetings&&<MeetingEditor meeting={m} data={data} busy={busy} run={run} onCancel={()=>setEditing(false)} onSaved={scheduleChanged=>{setEditing(false);if(scheduleChanged)setCode(null);}}/>}
+   {editing&&data.policy?.can_manage_meetings&&<MeetingEditor meeting={m} shiftProtected={phase!==null} phase={phase} data={data} busy={busy} run={run} onCancel={()=>setEditing(false)} onSaved={scheduleChanged=>{setEditing(false);if(scheduleChanged)setCode(null);}}/>}
    {code&&code.meetingId===m.id&&open&&now<Date.parse(code.expires)&&<div className="att-code">Meeting code: <strong>{code.code}</strong><small>Expires {time(code.expires)}. Share only with attendees.</small><button className="att-secondary" onClick={()=>void run(()=>navigator.clipboard.writeText(code.code),'Check-in code copied')}>Copy check-in code</button></div>}
    {open&&!code&&<p className="att-muted">Check-in open. Rotate the code in Meeting controls to show a new one.</p>}
    {ended&&!complete&&<p className="att-muted">Review requests and missing check-ins, then {m.status==='closed'?'complete attendance.':'close check-in to complete attendance.'}</p>}
@@ -488,7 +508,7 @@ function Management({data,run,selected,selfId,busy}:{data:Data;run:Run;selected:
   {needs.length>0&&<section className="att-attention" aria-label="Needs attention"><h3>Needs attention</h3><p>{needs.length} {needs.length===1?'record needs':'records need'} review{records.some(a=>a.review_status==='pending')?' · Attendance requests awaiting a decision':''}.</p><div className="att-toolbar"><button className="att-secondary" onClick={()=>setRosterFilter('attention')}>Review {needs.length} {needs.length===1?'record':'records'}</button>{records.some(a=>a.review_status==='pending')&&<a href="#attendance/notices">Review attendance requests →</a>}</div></section>}
   <div className="att-roster-heading"><h3 id="live-roster-heading">{ended?'Attendance roster':'Live roster'}</h3><div className="att-roster-filters" role="group" aria-label="Live roster filter">{[['all','All'],['here','Here'],['out','Checked out'],['pending','Not checked in'],['notice','Requests']].map(([value,title])=><button key={value} className="att-secondary" aria-pressed={rosterFilter===value} onClick={()=>setRosterFilter(value)}>{title}</button>)}</div></div>
   {rosterFilter==='attention'&&<p className="att-muted">Showing records needing attention. Choose All to return to the full roster.</p>}
-  {!visible.length&&<p className="att-empty">{records.length?'No students match this view.':'No students on this meeting roster.'}</p>}
+  {!visible.length&&<p className="att-empty">{records.length?'No students match this view.':(phase==='build'||phase==='competition')?'No attendance records are currently displayed. Eligible students can still check in once their roster entry is synced.':'No students on this meeting roster.'}</p>}
   {visible.map(a=><details className="att-record" key={a.id}><summary><strong>{data.members.find(s=>s.student_id===a.student_id)?.display_name??"Team member"}</strong><span>{a.left_at?'Checked out':here(a)?'Checked in':a.physical_status==='pending'?'Not checked in':label(a.physical_status)}{a.physical_status==='left_early'&&' · Left early'}{a.review_status!=='none'&&<> · {a.review_status==='pending'?'Request pending':label(a.review_status)}</>}{a.notice_type==='early'&&a.expected_at&&!a.left_at&&<> · Leaving early at {time(a.expected_at)}</>}<AttendanceTimes a={a} m={m} now={now}/></span></summary><AttendanceEditor key={`${a.id}-${a.version}`} a={a} meeting={m} data={data} run={run}/></details>)}
   {history&&<HistoryList members={data.members} history={history}/>}</>;
 }

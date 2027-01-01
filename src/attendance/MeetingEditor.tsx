@@ -5,8 +5,8 @@ import { bulkRequiredSelection, localMeetingTime, localTimeChoices, meetingLockR
 
 type Run = (work: () => Promise<unknown>, success?: string, afterRefresh?: () => void) => Promise<void>;
 const when = (value: string) => new Date(value).toLocaleString([], {dateStyle: "medium", timeStyle: "short"});
-export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved }: {
-  meeting: Meeting; data: Data; busy: boolean; run: Run; onCancel: () => void; onSaved: (scheduleChanged: boolean) => void;
+export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved, shiftProtected=false, phase=null }: {
+  meeting: Meeting; shiftProtected?: boolean; phase?: "build"|"competition"|"unknown"|"loading"|null; data: Data; busy: boolean; run: Run; onCancel: () => void; onSaved: (scheduleChanged: boolean) => void;
 }) {
   // Retain the version that opened the form; a background refresh must not hide
   // a conflict or replace an unsaved draft underneath the person editing.
@@ -53,6 +53,9 @@ export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved }: {
     if (timeError || stale || lockedMeeting || (timeChanged && lockReason)) {
       setError(timeError || (stale ? "Meeting changed. Reload the latest meeting before saving." : lockedMeeting || lockReason)); return;
     }
+    if (shiftProtected && (timeChanged || type !== base.meeting_type || rosterChanges.changed)) {
+      setError("Shift-managed meetings cannot be rescheduled or assigned a custom roster here."); return;
+    }
     if (lockedRosterChange) {
       setError("A participant in this draft is now locked. Reload the latest meeting before changing who is required."); return;
     }
@@ -79,20 +82,20 @@ export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved }: {
   };
   return <form className="att-form att-edit-form" onSubmit={submit} aria-label="Edit meeting">
     <h3>Edit meeting</h3>
-    <p className="att-muted">This meeting only. Edit its details and who is required without changing other dates in a repeating schedule.</p>
+    <p className="att-muted">{shiftProtected ? (phase==="loading"?"Checking shift management status.":phase==="unknown"?"Shift management status unavailable. Only the title can be edited until verified.":"This meeting uses approved shift schedules. Edit the title here; membership, meeting times and type are protected to preserve students’ schedules.") : "This meeting only. Edit its details and who is required without changing other dates in a repeating schedule."}</p>
     {error && <p className="att-error" role="alert">{error}</p>}
     {(stale || lockedRosterChange) && <div className="att-attention" role="alert"><p>{stale
       ? "The meeting or required roster changed since this draft was opened. Reload the latest meeting before making more changes."
       : "A participant in this draft is now locked. Reload the latest meeting before changing who is required."}</p><button type="button" className="att-secondary" disabled={busy} onClick={reset}>Reload latest meeting</button><p className="att-muted">Reloading discards the unsaved fields below.</p></div>}
     <label>Meeting title<input autoFocus disabled={!!lockedMeeting} value={title} onChange={e => setTitle(e.target.value)} required maxLength={150}/></label>
-    <label>Meeting type<select disabled={!!lockedMeeting||base.meeting_type==='stem_outreach'} value={type} onChange={e => setType(e.target.value)}><option value="offseason">Offseason</option><option value="preseason">Preseason</option><option value="other">Other / build / competition</option>{base.meeting_type==='stem_outreach'&&<option value="stem_outreach">STEM outreach · optional, no attendance notices</option>}</select></label>
+    <label>Meeting type<select disabled={shiftProtected||!!lockedMeeting||base.meeting_type==='stem_outreach'} value={type} onChange={e => setType(e.target.value)}><option value="offseason">Offseason</option><option value="preseason">Preseason</option><option value="other">Other / build / competition</option>{base.meeting_type==='stem_outreach'&&<option value="stem_outreach">STEM outreach · optional, no attendance notices</option>}</select></label>
     <p className="att-muted">Time zone: <strong>{Intl.DateTimeFormat().resolvedOptions().timeZone}</strong> (your device). Choose both dates for an overnight meeting.</p>
-    {lockReason && <p className="att-attention">{lockReason}{!lockedMeeting && " You can still edit its title, type, and unlocked participants before the meeting starts."}</p>}
-    <div className="att-grid"><label>Meeting start<input type="datetime-local" value={start} disabled={!!lockReason} required onChange={e => {setStart(e.target.value);setStartChoice("");setAcknowledged(false);}}/></label>
-      <label>Meeting end<input type="datetime-local" value={end} disabled={!!lockReason} required onChange={e => {setEnd(e.target.value);setEndChoice("");setAcknowledged(false);}}/></label></div>
-    {!lockReason && <>{offsetPicker(start, base.starts_at, startChoice, setStartChoice, "Start")}{offsetPicker(end, base.ends_at, endChoice, setEndChoice, "End")}</>}
+    {lockReason && !shiftProtected && <p className="att-attention">{lockReason}{!lockedMeeting && " You can still edit its title, type, and unlocked participants before the meeting starts."}</p>}
+    <div className="att-grid"><label>Meeting start<input type="datetime-local" value={start} disabled={shiftProtected||!!lockReason} required onChange={e => {setStart(e.target.value);setStartChoice("");setAcknowledged(false);}}/></label>
+      <label>Meeting end<input type="datetime-local" value={end} disabled={shiftProtected||!!lockReason} required onChange={e => {setEnd(e.target.value);setEndChoice("");setAcknowledged(false);}}/></label></div>
+    {!lockReason && !shiftProtected && <>{offsetPicker(start, base.starts_at, startChoice, setStartChoice, "Start")}{offsetPicker(end, base.ends_at, endChoice, setEndChoice, "End")}</>}
     {timeError && <p className="att-error" role="alert">{timeError}</p>}
-    <fieldset className="att-edit-roster" disabled={busy || !!lockedMeeting || base.meeting_type==='stem_outreach'}>
+    {shiftProtected ? <section className="att-edit-review"><h4>Required participants</h4><p>{baseRequiredIds.length} currently required. Students can still attend on optional days.</p><a href="#attendance/shift-schedule">Manage shift schedules →</a></section> : <fieldset className="att-edit-roster" disabled={busy || !!lockedMeeting || base.meeting_type==='stem_outreach'}>
       <legend>Required participants</legend>
       <p className="att-muted">Changing this list saves a custom required roster for this date. Broad roster sync will no longer update who is required for this date. Leave it unchanged to keep the current requirement mode.</p>
       <div className="att-toolbar"><button type="button" className="att-secondary" onClick={() => {setRequiredIds(bulkRequiredSelection(rosterOptions, requiredIds, true));setRosterAcknowledged(false);}}>All active</button>
@@ -105,7 +108,7 @@ export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved }: {
         <span>{option.name}<small id={`required-participant-${option.id}`}>{option.memberStatus === "registered" ? "Registered" : option.memberStatus === "prospective" ? "Prospective" : option.memberStatus === "inactive" ? "Inactive" : "No longer on the eligible roster"}{option.lockReason && <> · {option.lockReason}</>}</small></span>
       </label>)}</div>
       <p aria-live="polite">{requiredIds.length} required participant{requiredIds.length === 1 ? "" : "s"} selected.</p>
-    </fieldset>
+    </fieldset>}
     {changed && <section className="att-edit-review" aria-label="Review meeting changes"><h4>Review changes</h4>
       {title.trim() !== base.title && <p>Title: {base.title} → {title.trim() || "(enter a title)"}</p>}
       {type !== base.meeting_type && <p>Type: {base.meeting_type} → {type}</p>}
@@ -120,6 +123,6 @@ export function MeetingEditor({ meeting, data, busy, run, onCancel, onSaved }: {
         <label className="att-check"><input type="checkbox" checked={rosterAcknowledged} required onChange={e => setRosterAcknowledged(e.target.checked)}/>I reviewed who is required and will tell affected participants about the change.</label></>}
       <p className="att-muted">Recorded attendance, excuse decisions, and attendance notices will not be recalculated.</p>
     </section>}
-    <div className="att-toolbar"><button disabled={busy || stale || lockedRosterChange || !!lockedMeeting || !!timeError || !changed || (timeChanged && (!acknowledged || !!lockReason)) || (rosterChanges.changed && !rosterAcknowledged)}>Save meeting</button><button className="att-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button className="att-secondary" type="button" disabled={busy} onClick={()=>void run(async()=>{}, "Meeting refreshed")}>Refresh meeting</button></div>
+    <div className="att-toolbar"><button disabled={busy || (shiftProtected && (timeChanged || type !== base.meeting_type || rosterChanges.changed)) || stale || lockedRosterChange || !!lockedMeeting || !!timeError || !changed || (timeChanged && (!acknowledged || !!lockReason)) || (rosterChanges.changed && !rosterAcknowledged)}>Save meeting</button><button className="att-secondary" type="button" disabled={busy} onClick={onCancel}>Cancel</button><button className="att-secondary" type="button" disabled={busy} onClick={()=>void run(async()=>{}, "Meeting refreshed")}>Refresh meeting</button></div>
   </form>;
 }
