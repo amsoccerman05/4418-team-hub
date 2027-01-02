@@ -1,4 +1,5 @@
-import { dates, updated, isUpcoming } from './dates.mjs';
+import { isUpcoming } from './dates.mjs';
+const feed = 'https://tuxwavmjvjfhmaddchtr.supabase.co/functions/v1/family-calendar';
 
 const zone = 'America/Denver';
 const dayFormat = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: zone });
@@ -22,7 +23,7 @@ function append(parent, tag, value, className) {
 }
 function feature(id, event, fallback) {
   const parent = by(id);
-  parent.querySelector('p').remove();
+  for (const node of [...parent.children]) if (node.tagName !== 'H2') node.remove();
   if (!event) { append(parent, 'p', fallback); return; }
   append(parent, 'p', event.title, 'event-title');
   append(parent, 'p', displayDate(event), 'event-date');
@@ -30,23 +31,41 @@ function feature(id, event, fallback) {
   if (event.note) append(parent, 'p', event.note, 'muted');
   if (event.url) append(parent, 'a', 'Official event info').href = event.url;
 }
-const upcoming = dates.filter(event => isUpcoming(event));
-const teamMeeting = upcoming.find(event => event.type === 'meeting' || event.id === 'kickoff-2027');
-const optionalNote = 'Optional follow-up meeting.';
-const withAttendanceNote = event => event?.id === 'build-2027-01-10' ? { ...event, note: optionalNote } : event;
-feature('next-meeting', withAttendanceNote(teamMeeting), 'No new meeting is posted yet. Check team updates before heading in.');
-feature('next-milestone', upcoming.find(event => event.type === 'milestone' && event.id !== teamMeeting?.id), 'No new major date is posted yet.');
-
-if (upcoming.length) by('no-dates').hidden = true;
-for (const event of upcoming) {
-  const row = append(by('upcoming'), 'li', '');
-  const heading = event.url ? append(row, 'a', event.title) : append(row, 'strong', event.title);
-  if (event.url) heading.href = event.url;
-  append(row, 'span', displayDate(event) + (event.location ? ' · ' + event.location : ''));
-  if (event.id === 'build-2027-01-10') append(row, 'span', 'Optional', 'muted');
-  if ((event.type === 'logistics' || event.id === 'kickoff-2027') && event.note) append(row, 'span', event.note, 'muted');
+function render(dates) {
+  const upcoming = dates.filter(event => isUpcoming(event));
+  const teamMeeting = upcoming.find(event => event.type === 'meeting' || event.id === 'kickoff-2027');
+  feature('next-meeting', teamMeeting, 'No new meeting is posted yet. Check team updates before heading in.');
+  feature('next-milestone', upcoming.find(event => event.type === 'milestone' && event.id !== teamMeeting?.id), 'No new major date is posted yet.');
+  by('upcoming').replaceChildren();
+  by('no-dates').hidden = upcoming.length > 0;
+  for (const event of upcoming) {
+    const row = append(by('upcoming'), 'li', '');
+    const heading = event.url ? append(row, 'a', event.title) : append(row, 'strong', event.title);
+    if (event.url) heading.href = event.url;
+    append(row, 'span', displayDate(event) + (event.location ? ' · ' + event.location : ''));
+    if (event.optional) append(row, 'span', 'Optional', 'muted');
+    if ((event.type === 'logistics' || event.id === 'kickoff-2027') && event.note) append(row, 'span', event.note, 'muted');
+  }
 }
-by('updated').textContent = 'Dates checked ' + shortFormat.format(localNoon(updated)) + ', ' + updated.slice(0, 4);
+async function refreshSchedule() {
+  try {
+    const response = await fetch(feed+'?format=json',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error('Unavailable');
+    const {dates} = await response.json();
+    if (!Array.isArray(dates)) throw new Error('Invalid schedule');
+    render(dates);
+    by('updated').textContent = 'Live from Team Hub · checked '+clock.format(new Date())+' MT';
+  } catch {
+    by('updated').textContent = 'Live calendar unavailable · refresh or check with team leadership';
+    by('no-dates').hidden = false;
+    by('no-dates').textContent = 'Live schedule temporarily unavailable. Refresh or contact team leadership before heading in.';
+    by('upcoming').replaceChildren();
+    feature('next-meeting', null, 'Live meeting time unavailable.');
+    feature('next-milestone', null, 'Live event dates unavailable.');
+  }
+}
+void refreshSchedule();
+setInterval(refreshSchedule, 60000);
 if (navigator.clipboard?.writeText) {
   by('copy-feed').hidden = false;
   by('copy-feed').addEventListener('click', async () => {

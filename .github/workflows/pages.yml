@@ -20,7 +20,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: node --test tests/suite-auth.test.mjs tests/family-schedule.test.mjs tests/families-copy.test.mjs tests/attendance-2027-import.test.mjs
+      - run: node --test tests/suite-auth.test.mjs tests/family-schedule.test.mjs tests/families-live-schedule.test.mjs tests/families-copy.test.mjs tests/attendance-2027-import.test.mjs
       - name: Reject high and critical dependency advisories (including build tools)
         run: npm audit --audit-level=high
       - name: Verify design-decision concurrent transactions
@@ -191,6 +191,11 @@ jobs:
           path: test-results/design-decision-ui-*/**/*
           if-no-files-found: ignore
           retention-days: 7
+      - name: Refresh legacy family subscription from live Attendance
+        if: github.event_name != 'pull_request'
+        run: |
+          node scripts/refresh-family-feed.mjs dist/families/4418-family-schedule.ics
+          echo "$GITHUB_SHA" > dist/release-sha.txt
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -1,3 +1,4 @@
+import { FamilyPublication } from './FamilyPublication';
 import { WeeklyNoticeContext } from "./WeeklyNoticeContext";
 import { CalendarDays, RefreshCw, Plus } from "lucide-react";
 import { WeeklyShiftHours } from "./WeeklyShiftHours";
@@ -496,6 +497,7 @@ function Management({data,run,selected,selfId,busy}:{data:Data;run:Run;selected:
     {!complete&&ended&&<button className="att-secondary" onClick={()=>{setRosterFilter(needs.length?'attention':'all');document.getElementById('live-roster-heading')?.scrollIntoView({block:'nearest'});}}>Review attendance</button>}
     {data.policy?.can_manage_meetings&&m.status==='closed'&&ended&&<button onClick={finalize}>Complete attendance</button>}
    </div>
+   {data.policy?.can_manage_meetings&&now<Date.parse(m.starts_at)&&<FamilyPublication key={m.id} meeting={m}/>}
    {editing&&data.policy?.can_manage_meetings&&<MeetingEditor meeting={m} shiftProtected={phase!==null} phase={phase} data={data} busy={busy} run={run} onCancel={()=>setEditing(false)} onSaved={scheduleChanged=>{setEditing(false);if(scheduleChanged)setCode(null);}}/>}
    {code&&code.meetingId===m.id&&open&&now<Date.parse(code.expires)&&<div className="att-code">Meeting code: <strong>{code.code}</strong><small>Expires {time(code.expires)}. Share only with attendees.</small><button className="att-secondary" onClick={()=>void run(()=>navigator.clipboard.writeText(code.code),'Check-in code copied')}>Copy check-in code</button></div>}
    {open&&!code&&<p className="att-muted">Check-in open. Rotate the code in Meeting controls to show a new one.</p>}

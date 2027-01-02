@@ -12,3 +12,7 @@ verify_jwt = false
 # Runtime, real mail and dispatch each remain disabled until explicitly enabled.
 verify_jwt = false
 import_map = "./functions/team-meals/deno.json"
+
+[functions.family-calendar]
+# Intentionally public GET/HEAD; only public projection, no write paths.
+verify_jwt = false
