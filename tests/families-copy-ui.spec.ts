@@ -59,6 +59,7 @@ for (const active of [false,true]) test(`signed-out families ${active ? 'see the
     body: readFileSync(new URL('../public/families/index.html', import.meta.url), 'utf8'),
   }));
   await page.route('**/families/family-copy-config.mjs', r => r.fulfill({ contentType: 'text/javascript', body: 'export default { key: "sb_publishable_synthetic" };' }));
+  await page.route('**/functions/v1/family-calendar?format=json', r => r.fulfill({headers:{'Access-Control-Allow-Origin':'*'},json:{dates:[]}}));
   let reads = 0;
   await page.route('https://tuxwavmjvjfhmaddchtr.supabase.co/rest/v1/rpc/families_read_copy', r => {
     const headers = {
@@ -77,7 +78,7 @@ for (const active of [false,true]) test(`signed-out families ${active ? 'see the
   await page.goto('/families/');
   await expect(page.getByRole('heading', { name: 'Next meeting' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'A new family title' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Download .ics' })).toHaveAttribute('href', './4418-family-schedule.ics');
+  await expect(page.getByRole('link', { name: 'Download .ics' })).toHaveAttribute('href', 'https://tuxwavmjvjfhmaddchtr.supabase.co/functions/v1/family-calendar');
   await expect(page.getByRole('link', { name: 'Contact Us' })).toHaveAttribute('href', 'https://www.frc4418.org/#footer');
   await expect(page.getByRole('heading', { name: 'Quick links' })).toHaveCount(0);
   const notice = page.locator('#schedule-notice');
@@ -114,4 +115,20 @@ test('mentor can preview, publish and remove a notice on a phone', async ({ page
   await expect(page.getByText('Schedule notice removed.')).toBeVisible();
   expect(writes[1]).toEqual({ expected_revision: 1, notice_message: null, notice_expires_at: null });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('family schedule renders live times and optional labels, and fails closed on unavailable data', async ({page}) => {
+ await page.route('**/families/',r=>r.fulfill({contentType:'text/html',body:readFileSync(new URL('../public/families/index.html',import.meta.url),'utf8')}));
+ await page.route('**/families/family-copy-config.mjs',r=>r.fulfill({contentType:'text/javascript',body:'export default null;'}));
+ let unavailable=false;
+ await page.route('**/functions/v1/family-calendar?format=json',r=>r.fulfill(unavailable?{status:503,headers:{'Access-Control-Allow-Origin':'*'}}:{headers:{'Access-Control-Allow-Origin':'*'},json:{dates:[{id:'live-test',title:'Team meeting',type:'meeting',start:'2099-01-10T17:00:00Z',end:'2099-01-10T19:00:00Z',optional:true}]}}));
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/families/');
+ await expect(page.locator('#next-meeting')).toContainText('Team meeting');
+ await expect(page.locator('#upcoming')).toContainText('Optional');
+ await expect(page.locator('#updated')).toContainText('Live from Team Hub');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+ unavailable=true;await page.reload();
+ await expect(page.locator('#next-meeting')).toContainText('Live meeting time unavailable.');
+ await expect(page.locator('#upcoming li')).toHaveCount(0);
 });

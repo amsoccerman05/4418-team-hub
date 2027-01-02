@@ -1,0 +1,61 @@
+name: Refresh existing family calendar subscriptions
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: team-hub-pages-refs/heads/main
+  cancel-in-progress: false
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Only mirror an already deployed revision, and only if the feed changed
+        id: compare
+        run: |
+          deployed="$(curl -fsS --max-time 15 https://team.frc4418.org/release-sha.txt || true)"
+          if [ "$deployed" != "$GITHUB_SHA" ]; then
+            echo "Waiting for the tested main release."
+            exit 0
+          fi
+          node scripts/refresh-family-feed.mjs live-family.ics
+          curl -fsS --max-time 15 https://team.frc4418.org/families/4418-family-schedule.ics -o current-family.ics
+          if ! cmp -s live-family.ics current-family.ics; then
+            echo changed=true >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.compare.outputs.changed == 'true'
+        run: npm ci
+      - if: steps.compare.outputs.changed == 'true'
+        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_MEALS_API_URL: ${{ vars.VITE_MEALS_API_URL }}
+      - if: steps.compare.outputs.changed == 'true'
+        run: |
+          cp live-family.ics dist/families/4418-family-schedule.ics
+          echo "$GITHUB_SHA" > dist/release-sha.txt
+      - if: steps.compare.outputs.changed == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.compare.outputs.changed == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - if: steps.compare.outputs.changed == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
