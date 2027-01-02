@@ -2435,3 +2435,29 @@ for (const scenario of [{name:'ordinary optional meeting',phase:null,editable:tr
     }
   });
 }
+
+test("family publication is loaded only on demand and uses explicit public labels",async({page})=>{
+ await mock(page,'lead');
+ await page.clock.setFixedTime(new Date('2026-09-10T16:00:00Z'));
+ const reads:unknown[]=[];const writes:unknown[]=[];
+ await page.route('**/rest/v1/rpc/families_meeting_publication',async route=>{
+  const body=route.request().postDataJSON();
+  if(body.apply_change){writes.push(body);return route.fulfill({json:{published:!!body.new_label,label:body.new_label}});}
+  reads.push(body);return route.fulfill({json:{published:false,label:null}});
+ });
+ await page.goto('/#attendance/calendar');
+ await page.getByRole('button',{name:/Preseason build/}).click();
+ const dialog=page.getByRole('dialog',{name:'Meeting details'});
+ await expect(dialog.getByText('Family calendar',{exact:true})).toBeVisible();
+ expect(reads).toHaveLength(0);
+ await dialog.getByText('Family calendar',{exact:true}).click();
+ const label=dialog.getByLabel('Public calendar label');
+ await expect(label).toHaveValue('');
+ expect(reads).toEqual([{mid:'m1'}]);
+ await expect(dialog.getByRole('button',{name:'Save family visibility'})).toBeDisabled();
+ await label.selectOption('Team meeting');
+ expect(writes).toHaveLength(0);
+ await dialog.getByRole('button',{name:'Save family visibility'}).click();
+ await expect(dialog.getByText('Family calendar · Published',{exact:true})).toBeVisible();
+ expect(writes).toEqual([{mid:'m1',new_label:'Team meeting',apply_change:true}]);
+});
